@@ -3,9 +3,9 @@
 This repository publishes two kinds of assets:
 
 1. **engine release bundles** on tags `v<version>` (from `VERSION`):
-   `tremola-tts-0.1.0-linux-{amd64,arm64}.tar.gz`;
+   `tremola-tts-0.1.1-linux-{amd64,arm64}.tar.gz`;
 2. **voice pack data** on the `voicepacks-v1` release:
-   `tremola-voice-full-1.0.0.tar.gz` and its sidecars/manifests.
+   `tremola-voice-full-1.0.1.tar.gz` and its sidecars/manifests.
 
 The release workflow publishes engine bundles on a tag push; the voice pack is
 uploaded to `voicepacks-v1` as a data-only release. Voice data is never
@@ -57,9 +57,9 @@ tests/vectors/*.tsv
 
 Sidecars written next to the archive:
 
-- `tremola-tts-0.1.0-linux-<arch>.tar.gz.sha256` — `sha256sum` sidecar;
-- `tremola-tts-0.1.0-linux-<arch>.manifest.json` — schema 1 JSON with
-  `name:"tremola-tts"`, `version:"0.1.0"`, `tag`, `platform`, `archive`,
+- `tremola-tts-0.1.1-linux-<arch>.tar.gz.sha256` — `sha256sum` sidecar;
+- `tremola-tts-0.1.1-linux-<arch>.manifest.json` — schema 1 JSON with
+  `name:"tremola-tts"`, `version:"0.1.1"`, `tag`, `platform`, `archive`,
   `archive_sha256`, `rustc` and the sorted `files` map of member paths to
   SHA-256 digests.
 
@@ -97,7 +97,7 @@ pack/
   dicts/
     ru_stress_base.tsv     402 entries
     ru_stress_dict.tsv     153,550 entries
-    ru_stress_extra.tsv    175 entries
+    ru_stress_extra.tsv    179 entries
     ru_stress_c3.tsv       4,108 entries
     ru_rules_blocks.tsv    480 entries
     owndict_yo.tsv         2,338 entries
@@ -110,19 +110,19 @@ Package and validate:
 ./scripts/package_voicepack.sh /path/to/pack/full release-assets
 # equivalent to:
 python3 -I tools/package_voice_pack.py --pack /path/to/pack/full \
-    --outdir release-assets --id full --version 1.0.0 --tag voicepacks-v1
+    --outdir release-assets --id full --version 1.0.1 --tag voicepacks-v1
 ```
 
 Outputs in `release-assets/`:
 
-- `tremola-voice-full-1.0.0.tar.gz` — deterministic USTAR tar.gz whose root
+- `tremola-voice-full-1.0.1.tar.gz` — deterministic USTAR tar.gz whose root
   members are the 14 files above (no wrapper directory), sorted by path,
   mode 0644, uid/gid 0, mtime 0, gzip mtime 0;
-- `tremola-voice-full-1.0.0.tar.gz.sha256` — `sha256sum` sidecar;
-- `tremola-voice-full-1.0.0.manifest.json` — schema 1 per-pack manifest:
+- `tremola-voice-full-1.0.1.tar.gz.sha256` — `sha256sum` sidecar;
+- `tremola-voice-full-1.0.1.manifest.json` — schema 1 per-pack manifest:
   `schema_version:1`, `name`/`asset_id:"tremola-voice-full"`,
-  `engine:"tremola"`, `id:"full"`, `asset_version:"1.0.0"`,
-  `archive:"tremola-voice-full-1.0.0.tar.gz"`, `sha256`, `size:1328866`,
+  `engine:"tremola"`, `id:"full"`, `asset_version:"1.0.1"`,
+  `archive:"tremola-voice-full-1.0.1.tar.gz"`, `sha256`, `size:1328951`,
   `format:"tar.gz"`, `install_path:"full"`, `bytes:5797885`,
   `files` (all 14 members with size and SHA-256), `pack` (name, display
   name, engine, language `ru`, sample rate 22050, channels 1, 10 voice ids,
@@ -132,17 +132,22 @@ Outputs in `release-assets/`:
   `build_recipe:"tremola-voice-pack-release-v1"`;
 - `voicepacks-manifest.json` — combined release manifest with
   `schema_version:1`, `name:"tremola-voicepacks"`, `engine:"tremola"`,
-  `tag:"voicepacks-v1"`, `asset_version:"1.0.0"`, source/licence/build-recipe
+  `tag:"voicepacks-v1"`, `asset_version:"1.0.1"`, source/licence/build-recipe
   fields and one asset entry (`id:"full"`, `asset_id:"tremola-voice-full"`,
   `install_path:"full"`, `sample_rate:22050`, `sha256`, `size`,
   `manifest`, `sidecar`, the 10 voice ids);
 - `SHA256SUMS` — sorted checksums of the archive, sidecar and both manifests.
 
+The 1.0.1 pack updates `meta.tsv` to `version 1.0.1`, adds `upper_alphabet`
+to `frontend_tables.json` and refreshes `ru_stress_extra.tsv` (179 entries);
+`voice.pcm`, `builtin_banks.bin`, `engine.json`, `pack.json` and all other
+dictionaries are unchanged.
+
 Measured full pack (release data asset only, not in git):
 
-- **archive size 1,328,866 bytes**, SHA-256
-  `97be1e67e2a041d62d79b229a04eccadf2b7c46938857cca8a23de696dbc151b`;
-- unpacked payload 5,797,885 bytes over 14 files;
+- **archive size 1,328,951 bytes**, SHA-256
+  `d5889a67931f1e3ff981f35daff7e7592ff68cae1bca659d78e32593207e2c37`;
+- unpacked payload 5,797,974 bytes over 14 files;
 - `voice.pcm` 1,767,562 bytes, SHA-256
   `2a3e11b7d2400aa61cef1d748b76fbf39e3cd10f124528de85fcc9aa3f8277fa`;
   642 units (566 with pitch marks), 10 voices, 10x6 preset table;
@@ -180,10 +185,10 @@ shows the following changes are needed to integrate `tremola` like
    - add `ENGINE_MIN_VOICEGO["tremola"] = CATALOG_REFRESH_MIN_VOICEGO`,
      `ENGINE_PROTOCOL_MIN_MINOR["tremola"] = 0`,
      `ENGINE_VERSION_PROVENANCE["tremola"] = {license:"MIT OR Apache-2.0",
-     license_url:"https://github.com/Ravino/voicego-engine-tremola/blob/v0.1.0/LICENSE",
+     license_url:"https://github.com/Ravino/voicego-engine-tremola/blob/v0.1.1/LICENSE",
      license_class:"free",
-     source_url:"https://github.com/Ravino/voicego-engine-tremola/releases/tag/v0.1.0",
-     source_revision:"<commit sha of tag v0.1.0>",
+     source_url:"https://github.com/Ravino/voicego-engine-tremola/releases/tag/v0.1.1",
+     source_revision:"<commit sha of tag v0.1.1>",
      build_recipe:"tremola-engine-release-v1"}`;
    - add `CONFIG_SCHEMA_FIELDS["tremola"]` descriptors: `data_path` (default
      `""`; `<data_path>/full/` holds the pack, default
@@ -204,7 +209,7 @@ shows the following changes are needed to integrate `tremola` like
      `https://github.com/Ravino/voicego-engine-tremola/releases/tag/voicepacks-v1`,
      `TREMOLA_VOICE_SOURCE_REVISION = "voicepacks-v1"`,
      `TREMOLA_VOICE_DATA_BUILD_RECIPE = "tremola-voice-pack-release-v1"`,
-     `TREMOLA_VOICE_ASSET_VERSION = "1.0.0"`,
+     `TREMOLA_VOICE_ASSET_VERSION = "1.0.1"`,
      `TREMOLA_VOICE_LOCK_ENTRY = "tremola-voice-packs"`,
      `TREMOLA_VOICE_REQUIREMENT_ID = "tremola_voices"`,
      `TREMOLA_VOICE_PACKS = [("full", "Tremola Russian Character Voices",
@@ -237,20 +242,20 @@ shows the following changes are needed to integrate `tremola` like
 3. **Lock entries** in `plugins/upstreams.lock.json` (schema 1):
    - `tremola-engine`: `kind:"engine"`, `artifact_source:"upstream"`,
      `asset_watch:"all"`, `build_recipe_id:"tremola-engine-release-v1"`,
-     `commit:"<tag v0.1.0 commit sha>"`, `ref:"v0.1.0"`,
+     `commit:"<tag v0.1.1 commit sha>"`, `ref:"v0.1.1"`,
      `repo:"Ravino/voicego-engine-tremola"`,
-     `source_url:"https://github.com/Ravino/voicego-engine-tremola/releases/tag/v0.1.0"`,
+     `source_url:"https://github.com/Ravino/voicego-engine-tremola/releases/tag/v0.1.1"`,
      `release_tag_pattern:"^v[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$"`,
      `track_latest:true`, `watched:"releases"`,
      `license:"MIT OR Apache-2.0 (engine code and synthetic pack; voice packs
      licensed separately)"`, `notes` describing staticlib-only plugin staging
      (never `libtremola_tts.so`), `engine:{c_abi:{major:1,minor:0}, name:
-     "tremola", version:"0.1.0", min_glibc:"2.31",
+     "tremola", version:"0.1.1", min_glibc:"2.31",
      supported_arches:["amd64","arm64"], header_sha256:"<sha of
      include/tremola_tts.h>"}`, and `expected_artifacts` for
-     `tremola-tts-0.1.0-linux-amd64.tar.gz` (id `tremola-engine-amd64`) and
-     `tremola-tts-0.1.0-linux-arm64.tar.gz` (id `tremola-engine-arm64`) with
-     `archive`, `url` under `releases/download/v0.1.0/`, pinned `size` and
+     `tremola-tts-0.1.1-linux-amd64.tar.gz` (id `tremola-engine-amd64`) and
+     `tremola-tts-0.1.1-linux-arm64.tar.gz` (id `tremola-engine-arm64`) with
+     `archive`, `url` under `releases/download/v0.1.1/`, pinned `size` and
      `sha256` from the release sidecars;
    - `tremola-voice-packs`: `kind:"data"`, `artifact_source:"upstream"`,
      `asset_watch:"pinned-only"`,
@@ -261,9 +266,9 @@ shows the following changes are needed to integrate `tremola` like
      `watched:"releases"`, `license:"Unknown (Tremola voice pack data; see
      release notes)"`, `notes` describing the full 10-voice pack,
      `expected_artifacts:[{id:"tremola-voice-full",
-     archive:"tremola-voice-full-1.0.0.tar.gz", size:1328866,
-     sha256:"97be1e67e2a041d62d79b229a04eccadf2b7c46938857cca8a23de696dbc151b",
-     url:"https://github.com/Ravino/voicego-engine-tremola/releases/download/voicepacks-v1/tremola-voice-full-1.0.0.tar.gz"}]`.
+     archive:"tremola-voice-full-1.0.1.tar.gz", size:1328951,
+     sha256:"d5889a67931f1e3ff981f35daff7e7592ff68cae1bca659d78e32593207e2c37",
+     url:"https://github.com/Ravino/voicego-engine-tremola/releases/download/voicepacks-v1/tremola-voice-full-1.0.1.tar.gz"}]`.
 4. **Go plugin binary** `cmd/voicego-engine-tremola` (separate plugin, like
    `cmd/voicego-engine-kadet`):
    - cgo-link `libtremola_tts.a` statically and include `include/tremola_tts.h`;
@@ -306,23 +311,59 @@ shows the following changes are needed to integrate `tremola` like
    size/hash, 14 files, 10 voice ids), plus a plugin config test using
    `configs/tremola-plugin.json`.
 
-## Local verification record (0.1.0, 2026-12-31)
+### Integration update for engine 0.1.1 / voice pack 1.0.1
+
+No plugin source or C ABI changes are needed (ABI v1 is unchanged), but the
+main repository pins and catalog metadata must move to the new versions:
+
+- **Engine pin**: `ENGINE_VERSION_PROVENANCE["tremola"]` source URL/tag
+  `v0.1.1`, `source_revision` = tag `v0.1.1` commit, license URL tag
+  `v0.1.1`; lock entry `tremola-engine` `ref:"v0.1.1"`,
+  `source_url:.../releases/tag/v0.1.1`, `engine.version:"0.1.1"`,
+  `commit` = tag commit, `expected_artifacts` updated to
+  `tremola-tts-0.1.1-linux-{amd64,arm64}.tar.gz` with the new release
+  SHA-256/size and `url` under `releases/download/v0.1.1/`; plugin
+  `cmd/voicego-engine-tremola` version bump to `1.0.1` with the same C ABI
+  staticlib staging and `tremola` plugin manifest version.
+- **Data asset pin**: `TREMOLA_VOICE_ASSET_VERSION = "1.0.1"`; lock entry
+  `tremola-voice-packs` `expected_artifacts` updated to
+  `archive:"tremola-voice-full-1.0.1.tar.gz"`, `size:1328951`,
+  `sha256:"d5889a67931f1e3ff981f35daff7e7592ff68cae1bca659d78e32593207e2c37"`,
+  `url:.../releases/download/voicepacks-v1/tremola-voice-full-1.0.1.tar.gz`;
+  catalog data manifest/`tremola-voice-data-manifest.json` regenerated from
+  the new release.
+- **Pack metadata changes consumers should expect**: `meta.tsv version` is
+  `1.0.1`; `frontend_tables.json` now contains `upper_alphabet` (33-byte
+  uppercase alphabet with `|` for `ё`/`Ё`), which engine 0.1.1 loads
+  directly (older packs without the field derive it from `lower_alphabet`);
+  `ru_stress_extra.tsv` has 179 entries; all other pack files and the PCM
+  hash are unchanged. `voice.pcm` remains 1,767,562 bytes with SHA-256
+  `2a3e11b7d2400aa61cef1d748b76fbf39e3cd10f124528de85fcc9aa3f8277fa`.
+- The 1.0.0 voice pack assets remain published and immutable; consumers
+  pinned to 1.0.0 continue to resolve the old archive by URL/SHA-256.
+
+## Local verification record (0.1.1, 2026-12-31)
 
 - Toolchain: project-local rustc/cargo 1.101.0
   (`stable-x86_64-unknown-linux-gnu`), gcc 14.2, Python 3.13.
-- `scripts/gate.sh` with `TREMOLA_TEST_PACK=/www/voicego/tmp/tremola-pack-build/full`:
-  fmt, clippy, release build, synthetic pack, all tests, clean scan, C ABI
-  smoke on synthetic + full pack, `tools/gate.py` (60 checks) on both packs,
-  `ldd`/`nm` linkage and symbol checks, deterministic engine bundle dry run
-  and deterministic voice pack dry run — all passed (`gate OK`).
-- Test counts and measured metrics: see [QUALITY.md](QUALITY.md).
+- `scripts/gate.sh` with
+  `TREMOLA_TEST_PACK=/www/voicego/tmp/tremola-pack-build/full-1.0.1`:
+  fmt, clippy, release build, synthetic pack, all tests (32 tests), clean
+  scan, C ABI smoke on synthetic + full pack, `tools/gate.py` (60 checks) on
+  both packs, `ldd`/`nm` linkage and symbol checks, deterministic engine
+  bundle dry run and deterministic voice pack dry run — all passed
+  (`gate OK`).
+- Additional parity checks: 67/67 record-parity phrases (1079/1079 records)
+  and 101 public-layer audio probes (97 exact, 4 output-stage artifacts,
+  0 mismatches, byte-identical to the clean-room prototype raw/internal
+  streams); golden vectors regenerated (31 real + 34 synthetic).
 - Deterministic engine bundle dry run: two builds byte-identical;
-  `tremola-tts-0.1.0-linux-amd64.tar.gz` generated with `.sha256` and
-  `.manifest.json`; `ldd` shows only libc/libgcc/vdso/ld, exported symbols are
-  only `tremola_tts_*`.
+  `tremola-tts-0.1.1-linux-amd64.tar.gz` generated with `.sha256` and
+  `.manifest.json`; `ldd` shows only libc/libgcc/vdso/ld, exported symbols
+  are only `tremola_tts_*`.
 - Deterministic voice pack: two runs byte-identical;
-  `tremola-voice-full-1.0.0.tar.gz` 1,328,866 bytes, SHA-256
-  `97be1e67e2a041d62d79b229a04eccadf2b7c46938857cca8a23de696dbc151b`;
+  `tremola-voice-full-1.0.1.tar.gz` 1,328,951 bytes, SHA-256
+  `d5889a67931f1e3ff981f35daff7e7592ff68cae1bca659d78e32593207e2c37`;
   14 root members; `.sha256`, `.manifest.json`, `voicepacks-manifest.json`
   and `SHA256SUMS` verified.
 - Clean scan (`scripts/check_clean.py`): no legacy names or private
@@ -332,9 +373,10 @@ shows the following changes are needed to integrate `tremola` like
 ## Published release record
 
 - Repository: `https://github.com/Ravino/voicego-engine-tremola`
-- Engine release tag: `v0.1.0` — assets and SHA-256 values recorded in the
-  release notes and in the main-repository lock entry above.
-- Voice pack release: `voicepacks-v1` — `tremola-voice-full-1.0.0.tar.gz`
-  SHA-256 `97be1e67e2a041d62d79b229a04eccadf2b7c46938857cca8a23de696dbc151b`
-  (size 1,328,866 bytes), plus sidecars `voicepacks-manifest.json`,
-  `tremola-voice-full-1.0.0.manifest.json`, `SHA256SUMS`.
+- Engine release tag: `v0.1.1` — `tremola-tts-0.1.1-linux-{amd64,arm64}.tar.gz`
+  with `.sha256` and `.manifest.json` sidecars; SHA-256 values recorded in
+  the release notes and the main-repository lock entry.
+- Voice pack release: `voicepacks-v1` — `tremola-voice-full-1.0.1.tar.gz`
+  SHA-256 `d5889a67931f1e3ff981f35daff7e7592ff68cae1bca659d78e32593207e2c37`
+  (size 1,328,951 bytes), plus sidecars `tremola-voice-full-1.0.1.manifest.json`
+  and the immutable 1.0.0 assets retained alongside it.

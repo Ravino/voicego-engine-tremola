@@ -146,6 +146,11 @@ pub fn render_allophon_record(
     let mut count = marks.len() as i32 - 1;
     marks.push(0); // sentinel
                    // Remove pitch marks closer than the minimum interval (0x1e samples).
+                   // Original loop increments cx after every iteration, including after a
+                   // removal (so the shifted-in neighbour at the same index is not checked
+                   // again).  On runs of 1-sample marks near the payload end this leaves two
+                   // marks where a naive dedup leaves one; e.g. unit 510101 in `два` needs
+                   // the original's count=6 for byte-exact output.
     let mut cx = 0i32;
     while cx < count {
         if marks[(cx + 1) as usize] - marks[cx as usize] < dedup_min {
@@ -159,9 +164,8 @@ pub fn render_allophon_record(
             if count < 0 {
                 count = 0;
             }
-        } else {
-            cx += 1;
         }
+        cx += 1;
     }
     let di = if count != 0 {
         marks[count as usize] - marks[0]
@@ -184,24 +188,25 @@ pub fn render_allophon_record(
     let grain = |out: &mut Vec<u8>, e: i32, d: i32, n: i32| {
         let si = rate1 + trunc_div((rate2 - rate1) * e, n);
         let dsrc = marks[(d + 1) as usize] - marks[d as usize];
-        let src_off = marks[d as usize] as usize;
+        let src_off = marks[d as usize].max(0) as usize;
+        let copy_from = src_off.min(buf.len());
         if dsrc >= si {
-            let end = (src_off + si as usize).min(buf.len());
-            out.extend_from_slice(&buf[src_off.min(buf.len())..end]);
+            let want = si.max(0) as usize;
+            let avail = buf.len().saturating_sub(src_off).min(want);
+            out.extend_from_slice(&buf[copy_from..copy_from + avail]);
             // If payload was shorter than grain, pad with silence (defensive).
-            if end < src_off + si as usize {
-                let missing = src_off + si as usize - end;
-                out.extend(std::iter::repeat(0x80).take(missing));
+            if avail < want {
+                out.extend(std::iter::repeat(0x80).take(want - avail));
             }
         } else {
             let dsrc_u = dsrc.max(0) as usize;
-            let want_end = src_off + dsrc_u;
-            let end = want_end.min(buf.len());
-            out.extend_from_slice(&buf[src_off.min(buf.len())..end]);
+            let avail = buf.len().saturating_sub(src_off).min(dsrc_u);
+            out.extend_from_slice(&buf[copy_from..copy_from + avail]);
             // Source period running past the payload end is padded with
-            // silence (0x80), matching the original's 0x80-filled tail buffer.
-            if end < want_end {
-                out.extend(std::iter::repeat(0x80).take(want_end - end));
+            // silence (0x80); when src_off itself is past buf.len() the whole
+            // interval (dsrc) is missing, not want_end - buf.len().
+            if avail < dsrc_u {
+                out.extend(std::iter::repeat(0x80).take(dsrc_u - avail));
             }
             let mut extra = si - dsrc;
             if extra < 0 {
@@ -243,7 +248,13 @@ pub fn render_allophon_record(
             d += 1;
         }
     } else {
-        // Grain extension: repeat the middle pitch mark.
+        // Grain extension: repeat the middle pitch mark.  The same sum-rate
+        // check as the compression branch also applies here: if the N grains
+        // fall short of L, add one extra repeated grain (fixes terminal-dot
+        // boundary cases such as the final record of `Привет.`).
+        if sum_rates(n) < l as i64 {
+            n += 1;
+        }
         let extras = n - count;
         let half_c = count / 2;
         for si in 0..half_c {

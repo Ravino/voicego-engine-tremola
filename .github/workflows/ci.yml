@@ -73,6 +73,6 @@ jobs:
         run: |
           ./scripts/package_voicepack.sh build/ci-pack/full build/vp-out-1
           ./scripts/package_voicepack.sh build/ci-pack/full build/vp-out-2
-          cmp build/vp-out-1/tremola-voice-full-1.0.0.tar.gz \
-              build/vp-out-2/tremola-voice-full-1.0.0.tar.gz
-          tar -tzf build/vp-out-1/tremola-voice-full-1.0.0.tar.gz
+          cmp build/vp-out-1/tremola-voice-full-1.0.1.tar.gz \
+              build/vp-out-2/tremola-voice-full-1.0.1.tar.gz
+          tar -tzf build/vp-out-1/tremola-voice-full-1.0.1.tar.gz

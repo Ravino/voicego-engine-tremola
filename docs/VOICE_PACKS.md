@@ -41,7 +41,7 @@ path for every voice. The full reference pack (`full`) includes both
 Catalog data assets are installed under the engine data directory as:
 
 ```text
-<data_path>/full/          # contents of tremola-voice-full-1.0.0.tar.gz
+<data_path>/full/          # contents of tremola-voice-full-1.0.1.tar.gz
 ```
 
 `<data_path>` defaults to `$XDG_DATA_HOME/voicego/engines/tremola/data`
@@ -63,7 +63,7 @@ UTF-8 `key<TAB>value`, `#` comments allowed:
 | `sample_rate` | yes | `22050` |
 | `channels` | yes | `1` |
 | `sample_format` | yes | `s16le` |
-| `version` | yes | pack version string |
+| `version` | yes | pack version string (`1.0.1` for the current full pack) |
 | `voices` | yes | comma-separated list of the 10 voice ids |
 
 ## `pack.json`
@@ -183,8 +183,11 @@ Optional object with `front`, `seg8`, `seg6`, `seg5_lists` and `seg5_helper`
 sections used by the text frontend and record generator (stress/reduction/
 voicing lists, particles, prepositions, clitics, hyphen/suffix tables,
 abbreviation sources, letter names, alphabet, duration tables and prosody
-configuration). See `src/front.rs`, `src/front_tables.rs` and `src/seg8.rs`
-for the exact field names.
+configuration). The `front` section carries both `lower_alphabet` and
+`upper_alphabet` (33-byte uppercase letter order, with `|` for `ё`/`Ё`);
+packs without `upper_alphabet` derive it from `lower_alphabet`. See
+`src/front.rs`, `src/front_tables.rs` and `src/seg8.rs` for the exact field
+names.
 
 ## Dictionaries
 

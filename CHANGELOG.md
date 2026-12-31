@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.1.1 — 2026-12-31
+
+Public-layer frontend/audio patch and refreshed voice pack.
+
+- ALLOPHON frontend now applies the full public-layer preprocessing before
+  record generation: CP1251 character map (`=`/quotes/parens to comma, `'` to
+  stress marker, unsupported bytes collapse), Latin transliteration through a
+  shared clean-room word table and letter/digraph fallback, stress tokenizer
+  with explicit `+` validation, numeric-comma rule, default terminal comma,
+  `=`/`+` expansion, uppercase/acronym/letter-name stage, `Бог` voicing
+  rewrite, digit-token blanking and numeric-hyphen clause split.
+- Empty clauses between repeated clause punctuation are preserved on the
+  public frontend path and emit inter-clause pauses; trailing empty clauses
+  are trimmed. Whitespace/comma-only and digit-only lines render silence.
+- Engine fixes: grain-extension sum-rate check for terminal-clause prosody,
+  pitch-mark dedup preserving the reference loop order, and bounded
+  source-tail copying with 0x80 padding.
+- Waveform-bank frontend shares the Latin transliteration word table and
+  letter-context rules.
+- Voice pack 1.0.1: `frontend_tables.json` exports `upper_alphabet`; refreshed
+  dictionary metadata and pack version fields. Pack archive is
+  `tremola-voice-full-1.0.1.tar.gz`.
+- C ABI v1, streaming, cancellation and chunked output contracts are
+  unchanged; the C ABI smoke test and quality gate pass on synthetic and full
+  packs (32 tests, 60 gate checks, 67/67 record parity phrases / 1079/1079
+  records, 101/101 public-layer audio probes with 0 mismatches).
+
 ## 0.1.0 — 2026-12-31
 
 Initial public release of `tremola-tts`.

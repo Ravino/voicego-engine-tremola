@@ -27,3 +27,10 @@ questions	-	-1	-1	-	-1	auto	-1	Как дела? Кто же это? Скольк
 rate2	diktor	-1	-1	2.0	-1	auto	-1	Привет, мир!	16120	0d41e6da7bad3a45
 rate05	diktor	-1	-1	0.5	-1	auto	-1	Привет, мир!	29738	5898ccca93594958
 allophon_force	diktor	-1	-1	-	-1	allophon	-1	Привет, мир!	22245	dd430a595216757e
+front_equals	-	-1	-1	-	-1	auto	-1	2=2.	11992	135fc4fd68164a78
+front_plus	-	-1	-1	-	-1	auto	-1	а+2.	10773	f3be4491d6854c41
+front_bog	-	-1	-1	-	-1	auto	-1	Бог идёт.	15064	02d88dda0e218db1
+front_upper	-	-1	-1	-	-1	auto	-1	АБВ.	8164	32c370ecede0942d
+front_digits	-	-1	-1	-	-1	auto	-1	1-й.	11168	6475d840e8f20762
+front_latin	-	-1	-1	-	-1	auto	-1	Linux music.	4336	ace0a9ba40070d45
+front_terminal	-	-1	-1	-	-1	auto	-1	Привет	12998	7390a576aed01c09

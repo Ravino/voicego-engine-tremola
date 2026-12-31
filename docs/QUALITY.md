@@ -13,18 +13,24 @@ has a wide margin in every run.
 ## Correctness and parity
 
 - **ALLOPHON frontend record parity** (local/private reference records, not
-  shipped): 8/8 base phrases exact and **23/23 extended phrases, 694/694
-  records exact**, including questions of types 1/2, clitics, particles,
-  preposition chains, numbers/dates/times, abbreviations, `ё` and
-  multi-clause input. The fixture test runs when `TREMOLA_REF_RECORDS` points
-  at the local record file; it is skipped otherwise.
+  shipped): 8/8 base phrases exact and **67/67 extended/edge phrases,
+  1079/1079 records exact** (23 stressed phrases and 44 raw edge phrases:
+  questions of types 1/2, clitics, particles, preposition chains,
+  numbers/dates/times, abbreviations, `ё`, multi-clause, uppercase/acronyms,
+  `Бог`, `=`/`+`, digit-token and numeric-hyphen stages). The fixture test
+  runs when `TREMOLA_REF_RECORDS` points at the local record file; it is
+  skipped otherwise.
+- **Public-layer audio parity** (local/private reference captures, not
+  shipped): 101 probes compared at the internal-stream level give **97 exact,
+  4 output-stage silence/phase artifacts, 0 mismatches**; the 4 artifact rows
+  are output-stage phase/silence bytes and the engine streams are exact.
 - **Engine exactness**: the completed clean-room prototype and this crate
   produce byte-identical raw and internal PCM for the default voice, all 10
-  presets, timbre 0/9, speed 0/9, tuning 600, volume 0.5 and command blocks
-  (`{ Петрович Тембр9 Скорость0 }`). 24 clean-room golden hashes from that
-  validation are in `tests/vectors/render_real.tsv`; they store only sample
-  counts and FNV-1a 64-bit digests, no audio. All 24 pass against the
-  external pack.
+  presets, timbre 0/9, speed 0/9, tuning 600, volume 0.5, command blocks
+  (`{ Петрович Тембр9 Скорость0 }`) and the 7 public-layer edge probes (31
+  vectors total). 31 clean-room golden hashes from that validation are in
+  `tests/vectors/render_real.tsv`; they store only sample counts and FNV-1a
+  64-bit digests, no audio. All 31 pass against the external pack.
 - **Determinism**: repeated renders, chunk-size variants (64, 256, 512, 1024,
   4096) and cancelled prefixes produce identical PCM. All arithmetic is
   integer/scalar and independent of threading.
@@ -113,9 +119,11 @@ Optimizations applied while keeping byte-identical output:
 ## Test inventory
 
 - `cargo test --release --locked` (with a real pack and the synthetic pack):
-  **30 tests passed** — 16 library unit tests (pack/format, stress/OWNDICT,
-  command blocks, built-in frontend, frontend fixtures), 6 controls tests,
-  6 streaming tests, 2 vector tests (synthetic + external reference pack).
+  **32 tests passed** — 18 library unit tests (pack/format, stress/OWNDICT,
+  command blocks, built-in frontend, frontend fixtures, public-layer
+  preprocessing/Latin audio equivalences and edge-stage records), 6 controls
+  tests, 6 streaming tests, 2 vector tests (34 synthetic vectors + 31 real
+  reference-pack vectors).
   Unit tests that require a real pack skip cleanly when `TREMOLA_TEST_PACK`
   is unset; environment variable names: `TREMOLA_TEST_PACK`,
   `TREMOLA_SYNTHETIC_TEST_PACK`, `TREMOLA_REF_RECORDS`.
@@ -149,8 +157,10 @@ The full reference pack (release asset only, not in git):
   `2a3e11b7d2400aa61cef1d748b76fbf39e3cd10f124528de85fcc9aa3f8277fa`;
   10 voice presets, 10x6 preset table, 7 dictionary files, frontend tables
   and built-in banks present;
-- archive `tremola-voice-full-1.0.0.tar.gz`: 1,328,866 bytes, SHA-256
-  `97be1e67e2a041d62d79b229a04eccadf2b7c46938857cca8a23de696dbc151b`.
+- unpacked payload 5,797,974 bytes over 14 files;
+  `frontend_tables.json` 13,786 bytes with `upper_alphabet`;
+- archive `tremola-voice-full-1.0.1.tar.gz`: 1,328,951 bytes, SHA-256
+  `d5889a67931f1e3ff981f35daff7e7592ff68cae1bca659d78e32593207e2c37`.
 
 The synthetic pack has 51 units (51 canonical groups), 32,844-byte PCM and
 passes the same structural checks.
@@ -162,9 +172,14 @@ passes the same structural checks.
   produces non-speech waveforms and has no built-in/frontend tables, so it
   exercises the ALLOPHON record path, not the packed frontend or built-in
   renderer.
-- ALLOPHON-frontend parity and 24 golden vectors were validated against local
-  reference material and the clean-room prototype; no listening test or
-  third-party subjective evaluation was performed.
+- ALLOPHON-frontend parity, public-layer probes and 31 golden vectors were
+  validated against local reference material and the clean-room prototype; no
+  listening test or third-party subjective evaluation was performed.
+- The full external English exception dictionary/ruleset for Latin text is
+  not ported; unknown English words use the clean-room shared word table and
+  letter/digraph fallback and can differ in stress or pronunciation. The
+  shared table covers common probe words (`hello`, `world`, `test`, `speech`,
+  `linux`, `music`, `voice`, `system`, `fun`, `sun`, and others).
 - Performance figures are single-host x86-64 measurements; arm64 numbers are
   produced by the release workflow and are not measured locally.
 - Input normalisation (numbers, abbreviations, Latin) differs between the

@@ -1,6 +1,6 @@
 [package]
 name = "tremola-tts"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "tremola: independent clean-room Russian speech synthesis engine (10 character voices, ALLOPHON/PSOLA and waveform-bank engines, external voice packs, clause-incremental streaming C ABI)"
 license = "MIT OR Apache-2.0"

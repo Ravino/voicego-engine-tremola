@@ -3,7 +3,7 @@
 
 Usage:
   tools/package_voice_pack.py --pack DIR [--outdir DIR] [--id full]
-                              [--version 1.0.0] [--tag voicepacks-v1]
+                              [--version 1.0.1] [--tag voicepacks-v1]
                               [--repo Ravino/voicego-engine-tremola]
 
 Produces, in OUTDIR:
@@ -321,7 +321,7 @@ def main() -> int:
     ap.add_argument("--pack", required=True, help="voice pack directory")
     ap.add_argument("--outdir", default="release-assets", help="output directory (default: release-assets)")
     ap.add_argument("--id", default="full", help="pack id (default: full)")
-    ap.add_argument("--version", default="1.0.0", help="asset version (default: 1.0.0)")
+    ap.add_argument("--version", default="1.0.1", help="asset version (default: 1.0.1)")
     ap.add_argument("--tag", default="voicepacks-v1", help="release tag (default: voicepacks-v1)")
     ap.add_argument("--repo", default=DEFAULT_REPO, help=f"GitHub repo (default: {DEFAULT_REPO})")
     ap.add_argument("--source-url", default=None, help="override release tag URL")

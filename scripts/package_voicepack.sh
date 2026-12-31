@@ -7,4 +7,4 @@ cd "$ROOT"
 PACK_DIR="${1:?usage: scripts/package_voicepack.sh PACK_DIR [OUTDIR]}"
 OUTDIR="${2:-release-assets}"
 exec python3 -I tools/package_voice_pack.py --pack "$PACK_DIR" --outdir "$OUTDIR" \
-    --id full --version 1.0.0 --tag voicepacks-v1
+    --id full --version 1.0.1 --tag voicepacks-v1

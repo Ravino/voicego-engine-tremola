@@ -176,7 +176,7 @@ def main() -> int:
     with open(os.path.join(out, "meta.tsv"), "w", encoding="utf-8", newline="\n") as f:
         f.write(
             f"name\t{pack_id}\nengine\ttremola\nlanguage\tru\n"
-            f"sample_rate\t{SR}\nchannels\t1\nsample_format\ts16le\nversion\t0.1.0\n"
+            f"sample_rate\t{SR}\nchannels\t1\nsample_format\ts16le\nversion\t0.1.1\n"
             f"voices\t{','.join(v[0] for v in VOICES)}\n"
         )
     print(f"wrote synthetic pack {out}")

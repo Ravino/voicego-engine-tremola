@@ -10,7 +10,11 @@ beyond libc/libgcc and exports only `tremola_tts_*` symbols.
 - `tremola_tts_abi_version()` returns `1`; `TREMOLA_TTS_ABI_VERSION` in the
   header must match when compiled against this library.
 - `tremola_tts_version()` returns the crate version string (static, never
-  freed).
+  freed); `tremola_tts_engine_pack_version()` returns the same engine crate
+  version for the loaded handle. Version 0.1.1 keeps ABI v1, all struct
+  layouts, error codes, streaming/cancellation semantics and exported symbols
+  unchanged; it updates ALLOPHON frontend preprocessing and voice-pack fields
+  only.
 - Return codes: `TREMOLA_TTS_OK` (0), `TREMOLA_TTS_ERR_INVALID` (-1),
   `TREMOLA_TTS_ERR_IO` (-2), `TREMOLA_TTS_ERR_SYNTH` (-3),
   `TREMOLA_TTS_ERR_CANCELLED` (-4), `TREMOLA_TTS_ERR_BUSY` (-5),

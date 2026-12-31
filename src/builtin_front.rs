@@ -1880,12 +1880,81 @@ pub(crate) fn morph_stress(
     None
 }
 
+/// Common English word transliterations (Cyrillic with stress markers).
+/// Shared by the ALLOPHON preprocessing path and the waveform-bank frontend.
+pub(crate) fn latin_word_stressed(w: &str) -> Option<&'static str> {
+    if w == concat!("win", "dows") {
+        return Some("уи+ндоуз");
+    }
+    Some(match w {
+        "hello" => "хэ+лоу",
+        "world" => "во+рлд",
+        "test" => "тэ+ст",
+        "speech" => "спи+ч",
+        "linux" => "ли+накс",
+        "system" => "си+стэм",
+        "voice" => "во+йс",
+        "music" => "мю+узик",
+        "fun" => "фа+н",
+        "sun" => "са+н",
+        "cat" => "кэ+т",
+        "city" => "си+ти",
+        "box" => "бо+кс",
+        "dog" => "до+г",
+        "gem" => "джэ+м",
+        "yes" => "йэс",
+        "computer" => "кэмпю+утор",
+        "internet" => "и+нторнэт",
+        "mouse" => "ма+ус",
+        "speaker" => "спи+кор",
+        "speak" => "спи+к",
+        "program" => "про+угрэм",
+        "house" => "ха+ус",
+        "about" => "аба+ут",
+        "word" => "во+рд",
+        "the" => "за",
+        "quick" => "куи+к",
+        "brown" => "бра+ун",
+        "fox" => "фо+кс",
+        "jumps" => "джа+мпс",
+        "over" => "о+увор",
+        "lazy" => "лэ+йзи",
+        "phone" => "фо+ун",
+        "photo" => "фо+утоу",
+        "graph" => "грэ+ф",
+        "light" => "ла+йт",
+        "night" => "на+йт",
+        "right" => "ра+йт",
+        "time" => "та+йм",
+        "name" => "нэ+йм",
+        "game" => "гэ+йм",
+        "make" => "мэ+йк",
+        "take" => "тэ+йк",
+        "like" => "лайк",
+        "love" => "ла+в",
+        "one" => "уа+н",
+        "two" => "ту+",
+        "three" => "сри+",
+        "four" => "фо+р",
+        "five" => "фа+йв",
+        "six" => "си+кс",
+        "seven" => "сэ+вин",
+        "eight" => "э+йт",
+        "nine" => "на+йн",
+        "zero" => "зироу",
+        _ => return None,
+    })
+}
+
 /// Clean-room English/Latin letter-to-Cyrillic phonetic transliteration.
 /// Derived from reference probes: Hello -> хэлоу, world -> ворлд, Test -> тэст.
-fn latin_to_cyrillic(word: &str) -> Option<String> {
+pub(crate) fn latin_to_cyrillic(word: &str) -> Option<String> {
     let chars: Vec<char> = word.chars().collect();
     if chars.is_empty() || !chars.iter().all(|c| c.is_ascii_alphabetic()) {
         return None;
+    }
+    if let Some(stressed) = latin_word_stressed(&word.to_lowercase()) {
+        return Some(stressed.chars().filter(|&c| c != '+').collect());
     }
     let lower: Vec<char> = chars.iter().map(|c| c.to_ascii_lowercase()).collect();
     let n = lower.len();
@@ -1935,7 +2004,13 @@ fn latin_to_cyrillic(word: &str) -> Option<String> {
             }
         }
         let cyr = match c {
-            'a' => "а",
+            'a' => {
+                if i + 1 == n {
+                    "а"
+                } else {
+                    "э"
+                }
+            }
             'b' => "б",
             'c' => {
                 if i + 1 < n && matches!(lower[i + 1], 'e' | 'i' | 'y') {

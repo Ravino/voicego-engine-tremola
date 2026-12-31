@@ -31,6 +31,8 @@ pub struct FrontTables {
     #[serde(default)]
     pub lower_alphabet: String,
     #[serde(default)]
+    pub upper_alphabet: String,
+    #[serde(default)]
     pub letter_names: Vec<String>,
     #[serde(default)]
     pub letter_names_upper: Vec<String>,
@@ -58,6 +60,7 @@ pub struct FrontCtx {
     pub abbrev_special: Vec<Vec<u8>>,
     pub hyphen_offsets: Vec<u16>,
     pub lower_alphabet: Vec<u8>,
+    pub upper_alphabet: Vec<u8>,
     pub letter_names: Vec<Vec<u8>>,
     pub letter_names_upper: Vec<Vec<u8>>,
     pub stress_vowels: Vec<u8>,
@@ -133,6 +136,23 @@ impl FrontTables {
             abbrev_special: to_bytes_list(&self.abbrev_special),
             hyphen_offsets: self.hyphen_offsets,
             lower_alphabet: cp1251(&self.lower_alphabet),
+            upper_alphabet: {
+                let u = cp1251(&self.upper_alphabet);
+                if !u.is_empty() {
+                    u
+                } else {
+                    cp1251(&self.lower_alphabet)
+                        .iter()
+                        .map(|&b| {
+                            if (0xe0..=0xff).contains(&b) {
+                                b - 0x20
+                            } else {
+                                b
+                            }
+                        })
+                        .collect()
+                }
+            },
             letter_names: to_bytes_list(&self.letter_names),
             letter_names_upper: to_bytes_list(&self.letter_names_upper),
             stress_vowels: cp1251(&self.stress_vowels),
@@ -151,19 +171,28 @@ fn is_punct(c: u8) -> bool {
     matches!(c, b'.' | b',' | b'!' | b'?' | b';' | b':')
 }
 
-/// seg12 normalization and clause split.  Lowercases Russian, maps ё/Ё to
-/// '|', splits on punctuation, and appends the '.' sentinel used by seg4.
-pub fn split_clauses(text: &[u8]) -> Vec<RawClause> {
+/// seg12 normalization and clause split.  Maps ё/Ё to '|', splits on
+/// punctuation, and appends the '.' sentinel used by seg4.  Case is kept:
+/// seg4's own uppercase / letter-name stage lowercases or expands Russian
+/// capitals (and sets the clause `has_upper` flag used for question type 2).
+fn split_clauses_impl(text: &[u8], keep_empty: bool) -> Vec<RawClause> {
     let mut out = Vec::new();
-    let mut body = Vec::new();
-    let mut has_upper = false;
+    let mut body: Vec<u8> = Vec::new();
     for &raw in text {
         let mut b = raw;
         if b == 0xb8 || b == 0xa8 {
             b = b'|';
-        } else if (0xc0..=0xdf).contains(&b) {
-            has_upper = true;
-            b += 0x20;
+        }
+        // seg12 '-' after a kept ASCII digit ends the clause with punct '-'
+        // ("1-2." -> clauses "1" punct '-' and "2" punct '.').
+        if b == b'-' && body.last().map(|c| c.is_ascii_digit()).unwrap_or(false) {
+            body.push(b'.');
+            out.push(RawClause {
+                body: std::mem::take(&mut body),
+                punct: b'-',
+                has_upper: false,
+            });
+            continue;
         }
         if is_punct(b) {
             if body.iter().any(|&x| x != b' ') {
@@ -171,11 +200,17 @@ pub fn split_clauses(text: &[u8]) -> Vec<RawClause> {
                 out.push(RawClause {
                     body: std::mem::take(&mut body),
                     punct: b,
-                    has_upper,
+                    has_upper: false,
                 });
-                has_upper = false;
             } else {
                 body.clear();
+                if keep_empty {
+                    out.push(RawClause {
+                        body: Vec::new(),
+                        punct: b,
+                        has_upper: false,
+                    });
+                }
             }
         } else {
             body.push(b);
@@ -184,6 +219,10 @@ pub fn split_clauses(text: &[u8]) -> Vec<RawClause> {
     // The original seg12 parser only finalizes clauses at punctuation;
     // trailing text without a terminator is not converted.
     out
+}
+
+pub fn split_clauses(text: &[u8]) -> Vec<RawClause> {
+    split_clauses_impl(text, false)
 }
 
 fn is_word_byte(b: u8) -> bool {
@@ -485,17 +524,131 @@ impl FrontCtx {
         }
     }
 
-    fn seg4_preprocess(&self, body: &[u8]) -> (Vec<Vec<u8>>, usize) {
-        // Digit runs are expanded by seg7 before hyphen_words and word split.
-        let mut expanded = Vec::with_capacity(body.len() + 16);
+    /// seg4 initial Бог pass (0x0a8): for each exact "Бог" the final 'г' is
+    /// rewritten to 'х' before a space or the '.' clause sentinel, otherwise
+    /// to ASCII 'h' (e.g. "Бог." -> "Бох.", "Бога." -> "Боhа.").
+    fn apply_bog(&self, buf: &mut Vec<u8>) {
+        let pat = cp1251("Бог");
+        let mut search = 0usize;
+        while search + pat.len() <= buf.len() {
+            let Some(rel) = find_subseq(&buf[search..], &pat) else {
+                break;
+            };
+            let pos = search + rel;
+            let after = buf.get(pos + 3).copied().unwrap_or(0);
+            buf[pos + 2] = if after == b' ' || after == b'.' {
+                0xf5
+            } else {
+                0x68
+            };
+            search = pos + 1;
+        }
+    }
+
+    /// seg4 uppercase / letter-name stage (0x101..0x309): Russian capitals
+    /// are lowered, except standalone letters, acronym runs, letters before
+    /// digits and capitals before '.' which expand through the upper
+    /// letter-name table (entries include trailing separators).  Returns the
+    /// "saw an uppercase alphabet byte" flag used for question type 2.
+    fn apply_upper(&self, buf: &mut Vec<u8>) -> bool {
+        let mut has_upper = false;
+        let mut prev_expanded = false;
         let mut i = 0usize;
-        while i < body.len() {
-            if body[i].is_ascii_digit() {
-                let st = i;
-                while i < body.len() && body[i].is_ascii_digit() {
-                    i += 1;
+        while i < buf.len() {
+            let c = buf[i];
+            let Some(idx) = self.upper_alphabet.iter().position(|&x| x == c) else {
+                prev_expanded = false;
+                i += 1;
+                continue;
+            };
+            has_upper = true;
+            let next = buf.get(i + 1).copied().unwrap_or(0);
+            let next_i = next as i8 as i32;
+            let mut expand = prev_expanded;
+            if !expand {
+                if self.upper_alphabet.contains(&next) || (next_i > 0x2f && next_i < 0x3a) {
+                    expand = true;
                 }
-                let ws = number_words(&body[st..i]);
+            }
+            if expand && next == b'|' {
+                expand = false;
+            }
+            if !expand && next == b'.' {
+                expand = true;
+                if buf.get(i + 2).copied().unwrap_or(0) != 0 {
+                    buf[i + 1] = b' ';
+                }
+            }
+            if expand {
+                if let Some(entry) = self.letter_names_upper.get(idx) {
+                    if !entry.is_empty() {
+                        let elen = entry.len();
+                        buf.splice(i..i + 1, entry.iter().copied());
+                        prev_expanded = true;
+                        i += elen;
+                        continue;
+                    }
+                }
+            }
+            if let Some(&lc) = self.lower_alphabet.get(idx) {
+                buf[i] = lc;
+            }
+            i += 1;
+        }
+        has_upper
+    }
+
+    /// seg4 '=' / '+' expansion pass (0x318..0x42c).  '=' becomes " равно+ "
+    /// and '+' (after space/digit or before a digit) becomes " плю+с "; the
+    /// duplicated trailing space is a quirk of the in-place memmove.
+    fn apply_equals_plus(&self, buf: &mut Vec<u8>) {
+        let mut eq_rep = Vec::with_capacity(8);
+        eq_rep.push(b' ');
+        eq_rep.extend_from_slice(&cp1251("равно+"));
+        eq_rep.push(b' ');
+        let mut plus_rep = Vec::with_capacity(7);
+        plus_rep.push(b' ');
+        plus_rep.extend_from_slice(&cp1251("плю+с"));
+        plus_rep.push(b' ');
+        let mut i = 0usize;
+        while i < buf.len() {
+            if buf[i] == b'=' {
+                buf.splice(i..i + 1, eq_rep.iter().copied());
+            } else if buf[i] == b'+' {
+                let prev = if i > 0 { buf[i - 1] as i8 as i32 } else { 0 };
+                let next = buf.get(i + 1).copied().unwrap_or(0) as i8 as i32;
+                if prev == 0x20 || (prev > 0x2f && prev < 0x3a) || (next > 0x2f && next < 0x3a) {
+                    buf.splice(i..i + 1, plus_rep.iter().copied());
+                }
+            }
+            i += 1;
+        }
+    }
+
+    fn seg4_preprocess(&self, body: &[u8]) -> (Vec<Vec<u8>>, usize, bool) {
+        // seg4 preprocessing order: Бог rewrite, uppercase/letter-name stage,
+        // '='/'+' expansion, then seg7 digit expansion, hyphen_words and split.
+        let mut buf = body.to_vec();
+        self.apply_bog(&mut buf);
+        let has_upper = self.apply_upper(&mut buf);
+        self.apply_equals_plus(&mut buf);
+        // Digit runs are expanded by seg7 before hyphen_words and word split.
+        let mut expanded = Vec::with_capacity(buf.len() + 16);
+        let mut i = 0usize;
+        while i < buf.len() {
+            if buf[i].is_ascii_digit() {
+                let st = i;
+                // seg4 blanks the whole token (until space or '.') and
+                // replaces it with seg7's expansion of the leading digits.
+                let mut te = i;
+                while te < buf.len() && buf[te] != b' ' && buf[te] != b'.' {
+                    te += 1;
+                }
+                let mut de = st;
+                while de < te && buf[de].is_ascii_digit() {
+                    de += 1;
+                }
+                let ws = number_words(&buf[st..de]);
                 expanded.push(b' ');
                 for (k, w) in ws.iter().enumerate() {
                     if k > 0 {
@@ -504,9 +657,10 @@ impl FrontCtx {
                     expanded.extend_from_slice(w);
                 }
                 expanded.push(b' ');
+                i = te;
                 continue;
             }
-            expanded.push(body[i]);
+            expanded.push(buf[i]);
             i += 1;
         }
         self.apply_hyphen_words(&mut expanded);
@@ -632,7 +786,7 @@ impl FrontCtx {
             .filter(|(k, _)| !deleted[*k])
             .map(|(_, w)| w)
             .collect();
-        (filtered, count_after_split)
+        (filtered, count_after_split, has_upper)
     }
 
     /// seg4: process one clause body (seg12's '.'-terminated buffer) and
@@ -642,9 +796,9 @@ impl FrontCtx {
         &self,
         body: &[u8],
         punct: u8,
-        has_upper: bool,
+        _has_upper: bool,
     ) -> (Vec<u8>, bool, bool, u8) {
-        let (mut words, orig_count) = self.seg4_preprocess(body);
+        let (mut words, orig_count, has_upper) = self.seg4_preprocess(body);
 
         // D4125 is initially just the input backslash flag; the single-word
         // stress rule is applied after the question target pass (seg4 0xb7f).
@@ -955,7 +1109,7 @@ impl FrontCtx {
         if self.abbrev_sources.is_empty() || self.abbrev_special.len() < 4 {
             return text.to_vec();
         }
-        let mut out = Vec::with_capacity(text.len() + 16);
+        let mut out: Vec<u8> = Vec::with_capacity(text.len() + 16);
         let mut clause_start = 0usize;
         let mut i = 0usize;
         while i < text.len() {
@@ -966,8 +1120,14 @@ impl FrontCtx {
                 raw
             };
             if b != b'.' {
+                let prev_digit = out.last().map(|c| c.is_ascii_digit()).unwrap_or(false);
                 out.push(b);
                 if is_punct(b) || b == b'~' {
+                    clause_start = out.len();
+                }
+                // seg12 ends the clause at '-' directly after a kept digit;
+                // the abbreviation word scan starts a new clause after it.
+                if b == b'-' && prev_digit {
                     clause_start = out.len();
                 }
                 i += 1;
@@ -1034,13 +1194,19 @@ impl FrontCtx {
         out
     }
 
-    pub fn text_to_phones(&self, text: &str) -> Vec<Vec<u8>> {
+    fn text_to_phones_impl(&self, text: &str, keep_empty: bool) -> Vec<Vec<u8>> {
         let raw = cp1251(text);
         let filtered = self.filter_stress_marks(&raw);
         let expanded = self.expand_abbreviations(&filtered);
-        let clauses = split_clauses(&expanded);
+        let clauses = split_clauses_impl(&expanded, keep_empty);
         let mut out = Vec::with_capacity(clauses.len());
         for cl in clauses {
+            if cl.body.is_empty() {
+                if keep_empty {
+                    out.push(Vec::new());
+                }
+                continue;
+            }
             let (mut phone, d4125, d4124, eff_punct) =
                 self.seg4_clause(&cl.body, cl.punct, cl.has_upper);
             phone.push(eff_punct);
@@ -1052,6 +1218,22 @@ impl FrontCtx {
             }
             out.push(phone);
         }
+        if keep_empty {
+            while out.last().map(|v| v.is_empty()).unwrap_or(false) {
+                out.pop();
+            }
+        }
         out
+    }
+
+    pub fn text_to_phones(&self, text: &str) -> Vec<Vec<u8>> {
+        self.text_to_phones_impl(text, false)
+    }
+
+    /// Public frontend path: preserve empty clauses between repeated clause
+    /// punctuation (rendered as additional inter-clause pauses), while direct
+    /// record parity keeps the collapsing `text_to_phones`.
+    pub fn text_to_phones_preserve_empty(&self, text: &str) -> Vec<Vec<u8>> {
+        self.text_to_phones_impl(text, true)
     }
 }

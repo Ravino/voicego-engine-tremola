@@ -291,6 +291,246 @@ pub fn is_vowel_char(c: char) -> bool {
         'а' | 'е' | 'ё' | 'и' | 'о' | 'у' | 'ы' | 'э' | 'ю' | 'я'
     )
 }
+
+/// Stress preprocessing tokenization: whitespace and standard clause
+/// punctuation plus hyphen split words; '=', ellipsis/quotes and other
+/// non-CP1251 symbols stay inside a token and suppress dictionary stress.
+fn front_stress_word_char(c: char) -> bool {
+    !c.is_whitespace() && !matches!(c, '.' | ',' | '!' | '?' | ':' | ';' | '-')
+}
+
+fn latin_letter_name(c: char) -> &'static str {
+    match c.to_ascii_lowercase() {
+        'a' => "эй",
+        'b' => "би",
+        'c' => "си",
+        'd' => "ди",
+        'e' => "и",
+        'f' => "эф",
+        'g' => "джи",
+        'h' => "эйч",
+        'i' => "ай",
+        'j' => "джей",
+        'k' => "кей",
+        'l' => "эл",
+        'm' => "эм",
+        'n' => "эн",
+        'o' => "оу",
+        'p' => "пи",
+        'q' => "кью",
+        'r' => "ар",
+        's' => "эс",
+        't' => "ти",
+        'u' => "ю",
+        'v' => "ви",
+        'w' => "даблъю",
+        'x' => "экс",
+        'y' => "уай",
+        'z' => "зи",
+        _ => "",
+    }
+}
+
+/// Standalone Latin letter transliteration (pre-stressed Cyrillic output).
+fn latin_single_letter(c: char) -> &'static str {
+    match c.to_ascii_lowercase() {
+        'a' => "а",
+        'b' => "би+",
+        'c' => "си+",
+        'd' => "ди+",
+        'e' => "и+",
+        'f' => "э+ф",
+        'g' => "джи+",
+        'h' => "э+йч",
+        'i' => "а+й",
+        'j' => "джэ+й",
+        'k' => "кэ+й",
+        'l' => "э+л",
+        'm' => "э+м",
+        'n' => "э+н",
+        'o' => "о+у",
+        'p' => "пи+",
+        'q' => "кю+у",
+        'r' => "а+р",
+        's' => "э+с",
+        't' => "ти+",
+        'u' => "ю+у",
+        'v' => "ви+",
+        'w' => "",
+        'x' => "э+кс",
+        'y' => "уа+й",
+        'z' => "зи+",
+        _ => "",
+    }
+}
+
+fn latin_stress_first_vowel(s: String) -> String {
+    if s.contains('+') {
+        return s;
+    }
+    let mut out = String::with_capacity(s.len() + 1);
+    let mut done = false;
+    for c in s.chars() {
+        out.push(c);
+        if !done && is_vowel_char(c) {
+            out.push('+');
+            done = true;
+        }
+    }
+    out
+}
+
+/// Latin preprocessing: Latin words use pronounceable transliteration with
+/// stress marks; single letters use the letter spelling; '+' between letters
+/// switches to letter names joined by a space (a+b -> "эй би").
+fn transliterate_latin(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len() + 8);
+    let mut i = 0usize;
+    while i < chars.len() {
+        if chars[i].is_ascii_alphabetic() {
+            let start = i;
+            while i < chars.len() && chars[i].is_ascii_alphabetic() {
+                i += 1;
+            }
+            while i + 1 < chars.len() && chars[i] == '+' && chars[i + 1].is_ascii_alphabetic() {
+                i += 1;
+                while i < chars.len() && chars[i].is_ascii_alphabetic() {
+                    i += 1;
+                }
+            }
+            let seq: String = chars[start..i].iter().collect();
+            if seq.contains('+') {
+                let mut parts: Vec<String> = Vec::new();
+                for part in seq.split('+') {
+                    if part.is_empty() {
+                        continue;
+                    }
+                    let cyr = if part.chars().count() == 1 {
+                        latin_letter_name(part.chars().next().unwrap()).to_string()
+                    } else {
+                        builtin_front::latin_to_cyrillic(part).unwrap_or_else(|| part.to_string())
+                    };
+                    parts.push(latin_stress_first_vowel(cyr));
+                }
+                out.push_str(&parts.join(" "));
+            } else if seq.chars().count() == 1 {
+                out.push_str(latin_single_letter(seq.chars().next().unwrap()));
+            } else {
+                let lower = seq.to_lowercase();
+                if let Some(known) = builtin_front::latin_word_stressed(&lower) {
+                    out.push_str(known);
+                } else {
+                    let cyr = builtin_front::latin_to_cyrillic(&lower).unwrap_or(seq);
+                    out.push_str(&latin_stress_first_vowel(cyr));
+                }
+            }
+        } else {
+            out.push(chars[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// CP1251 character map: Cyrillic uppercase lowercases, '=' and unsupported
+/// ASCII punctuation become ',', quotes/parens become ',', '\'' becomes the
+/// '+' stress marker, and bytes outside the table collapse to a single space
+/// (leading/trailing unknown runs drop).  Hyphen '1-й' is removed after a
+/// digit before a letter; other hyphens become spaces.
+fn normalize_front_chars(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len() + 4);
+    let mut prev_known = false;
+    for (idx, &c) in chars.iter().enumerate() {
+        if c == '-' {
+            let prev = if idx > 0 { Some(chars[idx - 1]) } else { None };
+            let next = if idx + 1 < chars.len() {
+                Some(chars[idx + 1])
+            } else {
+                None
+            };
+            if prev.map(|p| p.is_ascii_digit()).unwrap_or(false)
+                && next
+                    .map(|n| n.is_ascii_alphabetic() || is_cyr_letter(n))
+                    .unwrap_or(false)
+            {
+                continue;
+            }
+            if prev_known {
+                out.push(' ');
+                prev_known = false;
+            }
+            continue;
+        }
+        let mapped: Option<char> = if c.is_ascii() {
+            let b = c as u8;
+            match b {
+                b'=' | b'"' | b'(' | b')' => Some(','),
+                b'\'' => Some('+'),
+                b'.' | b',' | b'!' | b'?' | b':' | b'+' | b';' | b'/' | b'>' | b'<' | b'#'
+                | b'\\' => Some(c),
+                b'0'..=b'9' | b'A'..=b'Z' | b'a'..=b'z' => Some(c),
+                b' ' => None,
+                0x21..=0x40 => Some(','),
+                0x5b..=0x60 | 0x7b..=0x7f | 0x00..=0x1f => None,
+                _ => None,
+            }
+        } else if is_cyr_letter(c) {
+            Some(c.to_lowercase().next().unwrap_or(c))
+        } else if c == '|' {
+            Some('|')
+        } else if c == '\u{0301}' {
+            Some('+')
+        } else {
+            None
+        };
+        match mapped {
+            Some(mc) => {
+                out.push(mc);
+                prev_known = true;
+            }
+            None => {
+                if prev_known {
+                    out.push(' ');
+                    prev_known = false;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Drops a numeric run immediately followed (optionally through spaces) by a
+/// comma, leaving the comma: "2, 3." -> ", 3.".
+fn drop_number_before_comma(s: &str) -> String {
+    let chars: Vec<char> = s.chars().collect();
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0usize;
+    while i < chars.len() {
+        if chars[i].is_ascii_digit() {
+            let mut j = i;
+            while j < chars.len() && chars[j].is_ascii_digit() {
+                j += 1;
+            }
+            let mut k = j;
+            while k < chars.len() && chars[k] == ' ' {
+                k += 1;
+            }
+            if k < chars.len() && chars[k] == ',' {
+                for &sp in &chars[j..k] {
+                    out.push(sp);
+                }
+                i = k;
+                continue;
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
 fn vowel_base(c: char, stressed: bool) -> Option<char> {
     let l = c.to_lowercase().next().unwrap_or(c);
     let base = match l {
@@ -1590,30 +1830,181 @@ impl Pack {
         out
     }
 
-    /// Full clean-room frontend pipeline: seg12/seg4/seg7 frontend + seg8
-    /// context/duration emission, rendered by the exact ALLOPHON engine.
+    /// Stress preprocessing before the ALLOPHON frontend: insert '+' after
+    /// the stressed vowel of unstressed words using the pack lexicon/RULES.
+    /// Words with explicit stress or ё are left for the native rules.
+    pub fn prestress_for_frontend(&self, text: &str) -> String {
+        self.prestress_frontend_overlay(text, None)
+    }
+
+    fn prestress_frontend_overlay(
+        &self,
+        text: &str,
+        overlay: Option<&HashMap<String, usize>>,
+    ) -> String {
+        let chars: Vec<char> = text.chars().collect();
+        let mut out = String::with_capacity(text.len() + chars.len() / 4);
+        let mut i = 0usize;
+        let flush = |run: &mut Vec<char>,
+                     out: &mut String,
+                     stress: &HashMap<String, usize>,
+                     overlay: Option<&HashMap<String, usize>>,
+                     rules: &dyn Fn(&str) -> Option<usize>| {
+            if run.is_empty() {
+                return;
+            }
+            if run.iter().any(|&c| c == '\u{0301}') {
+                out.extend(run.iter());
+                run.clear();
+                return;
+            }
+            let mut has_valid_plus = false;
+            for (idx, &c) in run.iter().enumerate() {
+                if c == '+' {
+                    let pv = idx > 0 && is_vowel_char(run[idx - 1]);
+                    let nv = idx + 1 < run.len() && is_vowel_char(run[idx + 1]);
+                    if pv || nv {
+                        has_valid_plus = true;
+                        break;
+                    }
+                }
+            }
+            if has_valid_plus {
+                out.extend(run.iter());
+                run.clear();
+                return;
+            }
+            // A '+' between consonants is ignored by the frontend; drop it
+            // for dictionary/rules lookup but preserve it in the output.
+            let cleaned: Vec<char> = run.iter().copied().filter(|&c| c != '+').collect();
+            if cleaned.is_empty() || !cleaned.iter().all(|c| is_cyr_letter(*c)) {
+                out.extend(run.iter());
+                run.clear();
+                return;
+            }
+            let lower: String = cleaned.iter().flat_map(|c| c.to_lowercase()).collect();
+            let lchars: Vec<char> = lower.chars().collect();
+            let lvowels: Vec<usize> = lchars
+                .iter()
+                .enumerate()
+                .filter(|(_, &c)| is_vowel_char(c))
+                .map(|(i, _)| i)
+                .collect();
+            let ov = |w: &str| overlay.and_then(|m| m.get(w).copied());
+            let sidx = ov(&lower)
+                .or_else(|| {
+                    builtin_front::own_stress_vowel(
+                        &lower,
+                        &lchars,
+                        &lvowels,
+                        &self.own_stress_exact,
+                        &self.own_stress_prefix,
+                    )
+                })
+                .or_else(|| stress.get(&lower).copied())
+                .or_else(|| {
+                    let no_yo = lower.replace('ё', "е");
+                    stress.get(&no_yo).copied()
+                })
+                .or_else(|| rules(&lower))
+                .or_else(|| {
+                    lchars
+                        .iter()
+                        .position(|&c| c == 'ё')
+                        .and_then(|ci| lvowels.iter().position(|&vi| vi == ci))
+                })
+                .or_else(|| builtin_front::morph_stress(&lchars, stress, overlay))
+                .or_else(|| {
+                    if lvowels.len() >= 2 {
+                        Some(lvowels.len() - 1)
+                    } else {
+                        None
+                    }
+                });
+            if let Some(target) = sidx {
+                let mut ord = 0usize;
+                let mut vowel_total = 0usize;
+                for &c in run.iter() {
+                    if is_vowel_char(c) {
+                        vowel_total += 1;
+                    }
+                }
+                if target < vowel_total {
+                    for &c in run.iter() {
+                        out.push(c);
+                        if is_vowel_char(c) {
+                            if ord == target {
+                                out.push('+');
+                            }
+                            ord += 1;
+                        }
+                    }
+                    run.clear();
+                    return;
+                }
+            }
+            out.extend(run.iter());
+            run.clear();
+        };
+        let rule_fn = |w: &str| self.rule_stress(w);
+        let mut run: Vec<char> = Vec::new();
+        while i < chars.len() {
+            let c = chars[i];
+            if front_stress_word_char(c) {
+                run.push(c);
+                i += 1;
+                continue;
+            }
+            flush(&mut run, &mut out, &self.stress, overlay, &rule_fn);
+            out.push(c);
+            i += 1;
+        }
+        flush(&mut run, &mut out, &self.stress, overlay, &rule_fn);
+        out
+    }
+
+    /// Full clean-room frontend pipeline: public-layer preprocessing
+    /// (lowercase, Latin transliteration, stress marking, CP1251 character
+    /// mapping, numeric-comma rule, terminal comma), seg12/seg4/seg7
+    /// frontend + seg8 context/duration emission.
     fn prepare_allophon_phones(
         &self,
         speech: &str,
-        params: &Params,
+        _params: &Params,
         overlay: Option<&HashMap<String, usize>>,
     ) -> Option<Vec<Vec<u8>>> {
         let front = self.front.as_ref()?;
         if self.seg8_tables.is_none() || self.engine.is_none() {
             return None;
         }
-        let mut lower = speech.to_lowercase();
-        let has_term = lower
-            .chars()
-            .rev()
-            .find(|c| !c.is_whitespace())
-            .map(|c| matches!(c, '.' | '!' | '?' | ';' | ':' | ',' | '…' | '~'))
-            .unwrap_or(false);
-        if !lower.trim().is_empty() && !has_term {
-            lower.push('.');
+        let lower = speech.to_lowercase();
+        let translit = transliterate_latin(&lower);
+        let stressed = self.prestress_frontend_overlay(&translit, overlay);
+        let mapped = normalize_front_chars(&stressed);
+        let mut norm = drop_number_before_comma(&mapped);
+        let last_ns = norm.chars().rev().find(|c| !c.is_whitespace());
+        if !norm.trim().is_empty()
+            && last_ns
+                .map(|c| !matches!(c, '.' | ',' | '!' | '?' | ':' | ';'))
+                .unwrap_or(true)
+        {
+            norm.push(',');
         }
-        let stressed = self.prestress_text_overlay(&lower, overlay);
-        Some(front.text_to_phones(&stressed))
+        let trimmed = norm.trim();
+        if trimmed.is_empty() {
+            return Some(Vec::new());
+        }
+        if trimmed
+            .chars()
+            .all(|c| c.is_ascii_digit() || c == ',' || c.is_whitespace())
+        {
+            return Some(Vec::new());
+        }
+        let phones = front.text_to_phones_preserve_empty(&norm);
+        if phones.is_empty() {
+            return Some(Vec::new());
+        }
+        Some(phones)
     }
 
     fn render_allophon_phone(&self, ph: &[u8], params: &Params) -> Vec<u8> {
@@ -1671,6 +2062,9 @@ impl Pack {
                     std::iter::repeat(eng.allophon.clause_pause_value)
                         .take(eng.allophon.clause_pause_internal_bytes),
                 );
+            }
+            if ph.is_empty() {
+                continue;
             }
             internal.extend_from_slice(&self.render_allophon_phone(ph, params));
         }
@@ -1969,6 +2363,9 @@ impl Pack {
                 }
                 if em.stopped {
                     break;
+                }
+                if ph.is_empty() {
+                    continue;
                 }
                 let internal = self.render_allophon_phone(ph, &params);
                 scratch.clear();
@@ -3170,6 +3567,179 @@ mod tests {
         assert_eq!(front.text_to_phones("пр+ивет.").len(), 1);
         assert_eq!(front.text_to_phones("приве+т.").len(), 1);
         let _ = p.prestress_text("Т.е. это т.д., ул. Ленина, д. 5.");
+    }
+
+    #[test]
+    fn frontend_public_preprocessing_and_latin_audio_parity() {
+        let p = test_pack!();
+        let opts = SynthOptions::default();
+        let i = |t: &str| p.synthesize_internal(t, &opts).unwrap();
+
+        // Character mapping, stress preprocessing and Latin rules.
+        assert_eq!(normalize_front_chars("А=Б."), "а,б.");
+        assert_eq!(normalize_front_chars("Привет — мир."), "привет мир.");
+        assert_eq!(drop_number_before_comma("2, привет."), ", привет.");
+        assert_eq!(p.prestress_for_frontend("пр+ивет."), "пр+ивет.");
+        assert_eq!(p.prestress_for_frontend("привет+мир."), "приве+т+мир.");
+        assert_eq!(p.prestress_for_frontend("=привет."), "=привет.");
+        assert_eq!(p.prestress_for_frontend("привет…"), "привет…");
+        assert_eq!(latin_single_letter('a'), "а");
+        assert_eq!(latin_single_letter('b'), "би+");
+        assert_eq!(latin_single_letter('u'), "ю+у");
+        assert_eq!(transliterate_latin("a"), "а");
+        assert_eq!(transliterate_latin("u"), "ю+у");
+        assert_eq!(transliterate_latin("a+b"), "э+й би+");
+        assert_eq!(transliterate_latin("HELLO"), "хэ+лоу");
+        assert_eq!(transliterate_latin("Linux"), "ли+накс");
+        assert_eq!(transliterate_latin("music"), "мю+узик");
+        assert_eq!(transliterate_latin("fun"), "фа+н");
+        assert_eq!(transliterate_latin("sun"), "са+н");
+
+        // Empty clauses between repeated punctuation are preserved for the
+        // public frontend path and collapsed by direct record lookup.
+        let front = p.front.as_ref().expect("front tables");
+        assert_eq!(front.text_to_phones_preserve_empty("а,,б.").len(), 3);
+        assert_eq!(front.text_to_phones("а,,б.").len(), 2);
+
+        // Public-layer audio equivalences from reference probes.
+        assert_eq!(i("а=б."), i("а, б."));
+        assert_eq!(i("А=Б."), i("а, б."));
+        assert_eq!(i("а==б."), i("а,,б."));
+        assert_eq!(i("а= =б."), i("а,,б."));
+        assert_eq!(i("2=2."), i("2, 2."));
+        assert_eq!(i("2, привет."), i(",привет."));
+        assert_eq!(i("Привет"), i("Привет,"));
+        assert_eq!(i("Привет..."), i("Привет."));
+        assert_eq!(i("Как дела.").len(), 10025);
+        assert!(i("2").is_empty());
+        assert_eq!(i("2.").len(), 6340);
+        assert_eq!(i("Linux."), i("ли+накс."));
+        assert_eq!(i("linux."), i("ли+накс."));
+        assert_eq!(i("music."), i("мю+узик."));
+        assert_eq!(i("u."), i("ю+у."));
+        assert_eq!(i("a."), i("а."));
+        assert_eq!(i("b."), i("би+."));
+        assert_eq!(i("fun."), i("фа+н."));
+        assert_eq!(i("sun."), i("са+н."));
+        assert_eq!(i("Hello."), i("хэ+лоу."));
+        assert_eq!(i("world."), i("во+рлд."));
+        assert_eq!(i("test."), i("тэ+ст."));
+        assert_eq!(i("Speech."), i("спи+ч."));
+    }
+
+    #[test]
+    fn frontend_edge_bog_upper_equals_digits_exact() {
+        let p = test_pack!();
+        let front = p.front.as_ref().expect("front tables");
+        let seg8t = p.seg8_tables.as_ref().expect("seg8 tables");
+        let phones: &[(&str, &[&str])] = &[
+            ("Бог.", &["# бо<х #.\\"]),
+            ("Бога.", &["# бо<hа #.\\"]),
+            ("БОГ.", &["# бэ+ о+ гэ< #."]),
+            ("Бог идёт.", &["# бо+х ы<д'ьт #."]),
+            ("АБВ.", &["# а+ бэ+ вэ< #."]),
+            ("АБв.", &["# а+ бэ+ вэ< #."]),
+            ("аБв.", &["# а<пф #.\\"]),
+            ("А.", &["# а< #.\\"]),
+            ("АБ.", &["# а+ бэ< #."]),
+            ("Й.", &["# и кра<ткъ('э #."]),
+            ("й.", &["# икра<ткъ('э #.\\"]),
+            ("Ъ.", &["# тв'о+рдъй' зна<к #."]),
+            ("ъ.", &["# тв'о<рдъй'знък #.\\"]),
+            ("Ь.", &["# м'а+х'к'ьй' зна<к #."]),
+            ("ь.", &["# м'а<х'к'ьй'знък #.\\"]),
+            ("а=б.", &["# а равно<п #."]),
+            ("2=2.", &["# два+ равно+ два< #."]),
+            ("а+2.", &["# а пл'у+з два< #."]),
+            ("а+б.", &["# а<п #.\\"]),
+            ("2 + 2.", &["# два+ два< #."]),
+            ("Ё1.", &["# й'о+ пл'у+с ад'и<н #."]),
+            ("Ё.", &["# й'о< #.\\"]),
+            ("ё.", &["# й'о< #.\\"]),
+            ("1А.", &["# ад'и<н #.\\"]),
+            ("А1Б.", &["# а+ ад'и<н #."]),
+            ("1-й.", &["# ад'и-н #-\\", "# икра<ткъ('э #.\\"]),
+            ("2-я.", &["# два- #-\\", "# й'а< #.\\"]),
+            ("1-го.", &["# ад'и-н #-\\"]),
+            ("1-го,", &["# ад'и-н #-\\", "# го- #,\\"]),
+            ("1-го. 2.", &["# ад'и-н #-\\", "# го+ръд два< #."]),
+        ];
+        for (text, exp) in phones {
+            let got = front.text_to_phones(text);
+            let got_s: Vec<String> = got.iter().map(|x| front_tables::from_cp1251(x)).collect();
+            assert_eq!(
+                got_s,
+                exp.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
+                "phones for {text}"
+            );
+        }
+        let recs: &[(&str, &[(&str, i32, Option<i32>, Option<i32>)])] = &[
+            (
+                "Бог.",
+                &[
+                    ("000300", 80, Some(67), Some(67)),
+                    ("010002", 80, None, None),
+                    ("861110", 135, Some(67), Some(60)),
+                    ("540203", 100, None, None),
+                ],
+            ),
+            (
+                "БОГ.",
+                &[
+                    ("000300", 80, Some(67), Some(80)),
+                    ("010001", 80, None, None),
+                    ("851111", 108, Some(80), Some(95)),
+                    ("861110", 108, Some(95), Some(90)),
+                    ("000100", 80, Some(90), Some(64)),
+                    ("030001", 80, None, None),
+                    ("851018", 204, Some(64), Some(60)),
+                ],
+            ),
+            (
+                "АБВ.",
+                &[
+                    ("811811", 100, Some(67), Some(95)),
+                    ("000100", 80, Some(95), Some(90)),
+                    ("010001", 80, None, None),
+                    ("851111", 90, Some(90), Some(90)),
+                    ("510401", 100, Some(90), Some(64)),
+                    ("851118", 204, Some(64), Some(60)),
+                ],
+            ),
+            (
+                "а=б.",
+                &[
+                    ("911815", 105, Some(95), Some(95)),
+                    ("610707", 100, None, None),
+                    ("911511", 105, Some(90), Some(90)),
+                    ("510101", 100, Some(90), Some(70)),
+                    ("420001", 100, Some(70), Some(60)),
+                    ("861311", 119, Some(60), Some(60)),
+                    ("100000", 100, None, None),
+                    ("110003", 100, None, None),
+                ],
+            ),
+        ];
+        for (text, exp) in recs {
+            let ph = &front.text_to_phones(text)[0];
+            let got = seg8::generate_records_phone(seg8t, ph, None, 1, 5);
+            let got_v: Vec<(String, i32, Option<i32>, Option<i32>)> = got
+                .iter()
+                .map(|r| {
+                    (
+                        r.unit.clone(),
+                        r.a,
+                        r.p1.filter(|&x| x > 0),
+                        r.p2.filter(|&x| x > 0),
+                    )
+                })
+                .collect();
+            let exp_v: Vec<(String, i32, Option<i32>, Option<i32>)> = exp
+                .iter()
+                .map(|&(u, a, p1, p2)| (u.to_string(), a, p1, p2))
+                .collect();
+            assert_eq!(got_v, exp_v, "records for {text}");
+        }
     }
 
     #[test]

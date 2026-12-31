@@ -1,7 +1,7 @@
 # name	voice	timbre	speed	rate	pitch	engine	volume	text	samples	fnv1a64
-# Clean-room golden hashes for the external reference pack; no audio is shipped.
+# Clean-room golden hashes generated locally from the legacy prototype; no audio shipped.
 default_privet	-	-1	-1	-	-1	auto	-1	Привет, мир!	41693	d7464e7f7c1150e6
-diktor_long	diktor	-1	-1	-	-1	auto	-1	Привет, мир! Это проверка синтеза речи на длинной фразе, и ещё одно предложение для оценки скорости.	217541	7a2b08ca90422673
+diktor_long	diktor	-1	-1	-	-1	auto	-1	Привет, мир! Это проверка синтеза речи на длинной фразе, и ещё одно предложение для оценки скорости.	217541	15b20c6e9a8f9368
 petrovich	petrovich	-1	-1	-	-1	auto	-1	Привет, мир!	44316	3d5899279c01a681
 faraon	faraon	-1	-1	-	-1	auto	-1	Привет, мир!	44276	431293b313c93f43
 gremlin	gremlin	-1	-1	-	-1	auto	-1	Привет, мир!	48081	c98fb782a45c6227
@@ -18,9 +18,16 @@ speed9	-	-1	9	-	-1	auto	-1	Привет, мир!	34235	77f0a7e9c871c417
 pitch0	-	-1	-1	-	0	auto	-1	Привет, мир!	46122	b27d88196ff4928e
 pitch100	-	-1	-1	-	100	auto	-1	Привет, мир!	38041	dc14cfac7a670328
 volume05	-	-1	-1	-	-1	auto	0.5	Привет, мир!	41693	2b281d4e76f62326
-command_timbre_speed	-	-1	-1	-	-1	auto	-1	{ Тембр 9 Скорость 0 } Привет, мир!	46942	a9d9629bc3aa19c6
-numbers	-	-1	-1	-	-1	auto	-1	Числа 0, 1, 123, 7890 и 1000000.	177137	778c572fc3a1aa2c
-date_time	-	-1	-1	-	-1	auto	-1	Дата 01.01.2026, время 9:30, 21 января 2026 года.	294463	7294f0d4117ce58b
-abbrev	-	-1	-1	-	-1	auto	-1	Т.е. это т.д., ул. Ленина, д. 5.	199727	e05dade62ff2895b
-latin	-	-1	-1	-	-1	auto	-1	Hello world! Test speech.	51841	22412ff658957dee
-questions	-	-1	-1	-	-1	auto	-1	Как дела? Кто же это? Сколько стоит этот дом?	113890	f549760ba5654ba2
+command_timbre_speed	-	-1	-1	-	-1	auto	-1	{ Тембр 9 Скорость 0 } Привет, мир!	47192	5295963a8d43985f
+numbers	-	-1	-1	-	-1	auto	-1	Числа 0, 1, 123, 7890 и 1000000.	125392	27955145714ea5dd
+date_time	-	-1	-1	-	-1	auto	-1	Дата 01.01.2026, время 9:30, 21 января 2026 года.	231973	d867d70b035074d5
+abbrev	-	-1	-1	-	-1	auto	-1	Т.е. это т.д., ул. Ленина, д. 5.	199727	ba5423813dcf6b05
+latin	-	-1	-1	-	-1	auto	-1	Hello world! Test speech.	61806	3ef23557cf03440b
+questions	-	-1	-1	-	-1	auto	-1	Как дела? Кто же это? Сколько стоит этот дом?	113890	a247634cd6be5cd9
+front_equals	-	-1	-1	-	-1	auto	-1	2=2.	26653	01f4ca0b7465fff0
+front_plus	-	-1	-1	-	-1	auto	-1	а+2.	22675	047723f2b27dff5a
+front_bog	-	-1	-1	-	-1	auto	-1	Бог идёт.	22127	cdc5188d11c0bb94
+front_upper	-	-1	-1	-	-1	auto	-1	АБВ.	11780	38eeb29c94a35b42
+front_digits	-	-1	-1	-	-1	auto	-1	1-й.	16385	2838d830d7710995
+front_latin	-	-1	-1	-	-1	auto	-1	Linux music.	27348	00cbd503bb4eef8e
+front_terminal	-	-1	-1	-	-1	auto	-1	Привет	17986	82be68d60e77a2eb

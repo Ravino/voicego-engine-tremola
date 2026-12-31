@@ -83,7 +83,7 @@ echo "== deterministic voice pack dry run =="
 rm -rf build/vp-dry-1 build/vp-dry-2
 ./scripts/package_voicepack.sh "$SYNTH" build/vp-dry-1 >/dev/null
 ./scripts/package_voicepack.sh "$SYNTH" build/vp-dry-2 >/dev/null
-cmp build/vp-dry-1/tremola-voice-full-1.0.0.tar.gz build/vp-dry-2/tremola-voice-full-1.0.0.tar.gz
-tar -tzf build/vp-dry-1/tremola-voice-full-1.0.0.tar.gz
+cmp build/vp-dry-1/tremola-voice-full-1.0.1.tar.gz build/vp-dry-2/tremola-voice-full-1.0.1.tar.gz
+tar -tzf build/vp-dry-1/tremola-voice-full-1.0.1.tar.gz
 
 echo "gate OK"

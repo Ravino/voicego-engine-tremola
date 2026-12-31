@@ -2,9 +2,12 @@
 
 Tremola has two synthesis paths and each has a text frontend:
 
-- **ALLOPHON frontend** (`frontend_tables.json` in the pack): clause split,
-  abbreviation expansion, number expansion, stress preprocessing, hyphen and
-  clitic handling, voicing/reduction tables, and seg8 record generation.
+- **ALLOPHON frontend** (`frontend_tables.json` in the pack): public-layer
+  preprocessing (lowercase, Latin transliteration, stress marking, CP1251
+  character mapping, numeric-comma and terminal-comma rules), then clause
+  split, abbreviation expansion, uppercase/letter-name and `=`/`+` stages,
+  number expansion, hyphen and clitic handling, voicing/reduction tables, and
+  seg8 record generation.
 - **Waveform-bank / formant frontend** (`builtin` tables in `engine.json`):
   tokenisation into clauses, Latin transliteration, stress selection,
   table-driven G2P and table-driven number reading.
@@ -70,7 +73,9 @@ Supported line formats (UTF-8, comments start with `#`):
 Precedence for stress selection on a word (highest first):
 
 1. explicit stress mark in the input text (`+` or U+0301), or `ё` where the
-   path treats it as inherently stressed;
+   path treats it as inherently stressed; on the ALLOPHON path a `+` is valid
+   only next to a vowel (a consonant-only `+` is ignored for dictionary lookup
+   but preserved in the output text, where the frontend discards it);
 2. the user dictionary overlay (`user_stress` / `--dict` / `dict_path`);
 3. pack `owndict_stress.tsv` exact entries, then longest matching prefix;
 4. pack stress tables (`stress_base`, `stress_dict`, `stress_extra`, looking
@@ -122,10 +127,18 @@ Notes:
 - **ALLOPHON frontend**: digit runs are expanded by the seg7 reader in
   `front.rs` into stressed Russian cardinal words (leading zeros are read
   digit by digit; thousands are feminine; scales use correct plural forms).
-  A clause is finalised at `. , ! ? ; :`; the frontend appends a default
-  terminal `.` only when the speech text has no terminal punctuation.
-  Punctuation therefore also splits dates and dotted forms into clauses where
-  the abbreviation pass does not match.
+  The public-layer preprocessor maps CP1251/UTF-8 input to the frontend byte
+  set, drops a numeric run immediately before a comma (`2, 3.` -> `, 3.`),
+  and appends a default terminal comma when the line has no `. , ! ? : ;`
+  terminal. Within a clause a digit token is blanked through the next space
+  or `.` and replaced by the expansion of its leading digit run (`1А.` reads
+  `1` only); a hyphen directly after a kept digit ends the clause (`1-й.`),
+  resetting the abbreviation scan. Repeated clause punctuation preserves an
+  empty clause and therefore emits an additional inter-clause pause
+  (`а,,б.`); trailing empty clauses are trimmed. Whitespace-only, comma-only
+  and digit-only lines (for example `2`) render no audio. Punctuation
+  therefore also splits dates and dotted forms into clauses where the
+  abbreviation pass does not match.
 - **Record-based ALLOPHON fallback**: digit runs are expanded by
   `number_to_words` (thousands/millions/billions, feminine thousands, plural
   forms). Punctuation splits clauses; Latin letters and other unsupported
@@ -147,18 +160,52 @@ Notes:
   particles (`либо`, `то`, `нибудь`, `таки`, `ка`, `де`) merge into the
   preceding word. These are table-driven and packed with the pack.
 
+## Public-layer preprocessing (ALLOPHON)
+
+Before the seg12/seg4/seg7 frontend, the ALLOPHON path applies the
+public-layer preprocessing that matches the reference audio layer:
+
+- **Character map**: Cyrillic uppercase lowercases; `=`, quotes and parens
+  become `,`; `'` becomes the `+` stress marker; `. , ! ? : + ; / > < # \`,
+  digits and ASCII letters are kept; other ASCII punctuation becomes `,`;
+  unsupported bytes collapse to one space; a hyphen between a digit and a
+  letter (`1-й`) is dropped and other hyphens become spaces.
+- **Stress tokenizer**: whitespace and `. , ! ? : ; -` terminate a dictionary
+  lookup token, so attached `=`/ellipsis/quotes suppress dictionary stress;
+  valid explicit `+` (next to a vowel) is preserved.
+- **`=` / `+` expansion** in seg4: `=` becomes ` равно+ ` and a `+` after a
+  space/digit or before a digit becomes ` плю+с ` (a `+` between consonants
+  is a stress marker and is not expanded).
+- **Uppercase / letter names**: `upper_alphabet` (or the lowercase-derived
+  fallback) drives letter-name expansion for acronym runs, capitals before
+  capitals/digits, capitals after an expanded capital and standalone capitals
+  before `.`; otherwise capitals lowercase. `Бог` is a special exact rewrite:
+  its final `г` becomes voiced `х` before a space or `.` (`Бог.` -> `Бох.`),
+  otherwise the ASCII `h` marker (`Бога.` -> `Боhа.`).
+- **Terminal rule**: a line with no clause punctuation gets a trailing `,`
+  before the frontend, matching the terminal reference behavior; the `ё`
+  clause-final marker expands to `йо+`.
+
 ## Latin and other non-Cyrillic text
 
 - **Built-in frontend**: a token made only of ASCII letters is
-  transliterated to Cyrillic by a deterministic letter/digraph table
-  (`sh`→ш, `ch`→ч, `ph`→ф, `th`→т, `ck`→к, `qu`→кв, double vowels
-  collapsed, word-final `o`→оу, `x`→кс, `y` initial→й else и, `j`→дж;
-  `g` before `e/i/y`→дж, `c` before `e/i/y`→с else к). The first vowel of a
-  transliterated word is stressed unless an explicit mark is present.
-- **ALLOPHON frontend**: non-Cyrillic bytes pass through the seg12/seg4
-  filters; Latin words are normally dropped or handled by the pack tables
-  rather than transliterated. Mixed Russian/Latin input is accepted and
-  deterministic.
+  transliterated to Cyrillic by the shared clean-room word table and a
+  deterministic letter/digraph fallback (`sh`→ш, `ch`→ч, `ph`→ф, `th`→т,
+  `ck`→к, `qu`→кв, double vowels collapsed, word-final `o`→оу, `x`→кс,
+  `y` initial→й else и, `j`→дж; `g` before `e/i/y`→дж, `c` before
+  `e/i/y`→с else к; `a` is `а` word-finally and `э` otherwise). The first
+  vowel of a transliterated word is stressed unless an explicit mark is
+  present.
+- **ALLOPHON frontend**: Latin words pass through the same shared table
+  (`hello`→`хэ+лоу`, `world`→`во+рлд`, `test`→`тэ+ст`, `speech`→`спи+ч`,
+  `linux`→`ли+накс`, `music`→`мю+узик`, plus common words such as `fun`,
+  `sun`, `cat`, `city`, `box`, `dog`, `gem`, `yes`, `system`, `voice`), then
+  the clean-room letter/digraph fallback with first-vowel stress. Single
+  letters use letter names/pronunciations (`a`→`а`, `b`→`би+`, `u`→`ю+у`);
+  `a+b` switches to space-joined letter names. The full external English
+  exception dictionary/ruleset is **not** ported: unknown English words use
+  the fallback and can differ in stress or pronunciation from the reference
+  layer. Mixed Russian/Latin input is accepted and deterministic.
 - Input is UTF-8 in the Rust/C/CLI APIs. The ALLOPHON frontend converts to
   its internal single-byte encoding; uppercase Cyrillic is lowercased during
   preprocessing. Output is mono S16LE at the pack sample rate (22050 Hz for
