@@ -1,0 +1,26 @@
+[package]
+name = "tremola-tts"
+version = "0.1.0"
+edition = "2021"
+description = "tremola: independent clean-room Russian speech synthesis engine (10 character voices, ALLOPHON/PSOLA and waveform-bank engines, external voice packs, clause-incremental streaming C ABI)"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Ravino/voicego-engine-tremola"
+authors = ["Evgeniy Nekrasov <evgeniynekrasov@tutamail.com>"]
+
+[lib]
+name = "tremola_tts"
+path = "src/lib.rs"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[[bin]]
+name = "tremola-tts"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

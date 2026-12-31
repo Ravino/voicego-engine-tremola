@@ -1,0 +1,26 @@
+# name	voice	timbre	speed	rate	pitch	engine	volume	text	samples	fnv1a64
+# Clean-room golden hashes for the external reference pack; no audio is shipped.
+default_privet	-	-1	-1	-	-1	auto	-1	Привет, мир!	41693	d7464e7f7c1150e6
+diktor_long	diktor	-1	-1	-	-1	auto	-1	Привет, мир! Это проверка синтеза речи на длинной фразе, и ещё одно предложение для оценки скорости.	217541	7a2b08ca90422673
+petrovich	petrovich	-1	-1	-	-1	auto	-1	Привет, мир!	44316	3d5899279c01a681
+faraon	faraon	-1	-1	-	-1	auto	-1	Привет, мир!	44276	431293b313c93f43
+gremlin	gremlin	-1	-1	-	-1	auto	-1	Привет, мир!	48081	c98fb782a45c6227
+kingkong	kingkong	-1	-1	-	-1	auto	-1	Привет, мир!	44990	f59556a54b6114f5
+mysh	mysh	-1	-1	-	-1	auto	-1	Привет, мир!	43188	a3d853edf9ea97d5
+elfy	elfy	-1	-1	-	-1	auto	-1	Привет, мир!	43504	024275c995131ffc
+titan	titan	-1	-1	-	-1	auto	-1	Привет, мир!	44550	0deadabac226eb51
+pyero	pyero	-1	-1	-	-1	auto	-1	Привет, мир!	43286	a09ceac2404dccfa
+kapitan	kapitan	-1	-1	-	-1	auto	-1	Привет, мир!	44416	586304e2201a6323
+timbre0	-	0	-1	-	-1	auto	-1	Привет, мир!	41342	3f1d12792528e29c
+timbre9	-	9	-1	-	-1	auto	-1	Привет, мир!	41189	be15ce1bee12b7d2
+speed0	-	-1	0	-	-1	auto	-1	Привет, мир!	47361	7a73ee17c8725d8b
+speed9	-	-1	9	-	-1	auto	-1	Привет, мир!	34235	77f0a7e9c871c417
+pitch0	-	-1	-1	-	0	auto	-1	Привет, мир!	46122	b27d88196ff4928e
+pitch100	-	-1	-1	-	100	auto	-1	Привет, мир!	38041	dc14cfac7a670328
+volume05	-	-1	-1	-	-1	auto	0.5	Привет, мир!	41693	2b281d4e76f62326
+command_timbre_speed	-	-1	-1	-	-1	auto	-1	{ Тембр 9 Скорость 0 } Привет, мир!	46942	a9d9629bc3aa19c6
+numbers	-	-1	-1	-	-1	auto	-1	Числа 0, 1, 123, 7890 и 1000000.	177137	778c572fc3a1aa2c
+date_time	-	-1	-1	-	-1	auto	-1	Дата 01.01.2026, время 9:30, 21 января 2026 года.	294463	7294f0d4117ce58b
+abbrev	-	-1	-1	-	-1	auto	-1	Т.е. это т.д., ул. Ленина, д. 5.	199727	e05dade62ff2895b
+latin	-	-1	-1	-	-1	auto	-1	Hello world! Test speech.	51841	22412ff658957dee
+questions	-	-1	-1	-	-1	auto	-1	Как дела? Кто же это? Сколько стоит этот дом?	113890	f549760ba5654ba2

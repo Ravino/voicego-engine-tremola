@@ -1,0 +1,80 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: linux-amd64
+          - runner: ubuntu-24.04-arm
+            platform: linux-arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Read version from VERSION and check tag
+        run: |
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          test "v${VERSION}" = "${GITHUB_REF_NAME}"
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+
+      - name: Build release library, CLI and C ABI artifacts
+        run: |
+          cargo build --release --locked
+          ./scripts/build_ffi.sh --locked
+          ldd dist/lib/libtremola_tts.so
+          nm -D --defined-only dist/lib/libtremola_tts.so | grep ' tremola_tts_' | sort
+
+      - name: Test, C ABI smoke and quality gate with synthetic pack
+        run: |
+          python3 -I scripts/make_synthetic_pack.py build/ci-pack/full full
+          TREMOLA_SYNTHETIC_TEST_PACK=build/ci-pack/full cargo test --release --locked
+          ./scripts/ffi_c_test.sh build/ci-pack/full
+          python3 -I tools/gate.py --pack build/ci-pack/full --bin target/release/tremola-tts
+
+      - name: Package deterministic release bundle
+        run: |
+          ./scripts/package_release.sh "$VERSION" "${{ matrix.platform }}" "$GITHUB_REF_NAME" release-assets
+          cat release-assets/*.sha256
+
+      - name: Upload release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: tremola-tts-${{ matrix.platform }}
+          path: release-assets/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist-assets
+          merge-multiple: true
+
+      - name: List release assets
+        run: ls -l dist-assets
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist-assets/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "tremola-tts $GITHUB_REF_NAME" \
+            --notes "tremola-tts $GITHUB_REF_NAME: independent clean-room Rust Russian speech synthesis engine with ten character voice presets (diktor, petrovich, faraon, gremlin, kingkong, mysh, elfy, titan, pyero, kapitan), clause-incremental streaming and a C ABI v1. Linux amd64 and arm64 bundles contain static/shared C ABI libraries, the C header, CLI, example plugin config, docs, tools, tests, VERSION, SHA256SUMS and per-platform manifest/checksum sidecars. Voice data is not included in git; the full voice pack is published separately on the voicepacks-v1 release as a data-only asset."

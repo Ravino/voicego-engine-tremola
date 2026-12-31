@@ -1,0 +1,78 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets --locked
+
+      - name: Build release library and binary
+        run: cargo build --release --locked
+
+      - name: Build synthetic voice pack
+        run: python3 -I scripts/make_synthetic_pack.py build/ci-pack/full full
+
+      - name: Run tests with synthetic voice pack
+        run: TREMOLA_SYNTHETIC_TEST_PACK=build/ci-pack/full cargo test --release --locked
+
+      - name: Build C ABI artifacts
+        run: ./scripts/build_ffi.sh --locked
+
+      - name: C ABI smoke with synthetic voice pack
+        run: ./scripts/ffi_c_test.sh build/ci-pack/full
+
+      - name: Clean-room name scan
+        run: python3 -I scripts/check_clean.py --pack build/ci-pack/full
+
+      - name: Quality gate (pack, streaming, cancel, latency)
+        run: python3 -I tools/gate.py --pack build/ci-pack/full --bin target/release/tremola-tts
+
+      - name: Check shared library linkage and exported symbols
+        run: |
+          ldd dist/lib/libtremola_tts.so | tee build/ldd.txt
+          if grep -vE 'linux-vdso|libgcc_s\.so|libm\.so|libc\.so|ld-linux' build/ldd.txt | grep -q '=>'; then
+            echo "unexpected runtime dependency" >&2
+            exit 1
+          fi
+          nm -D --defined-only dist/lib/libtremola_tts.so | grep ' tremola_tts_' | sort
+          if nm -D --defined-only dist/lib/libtremola_tts.so | grep -E ' T ' | grep -v ' tremola_tts_' | grep -q .; then
+            echo "unexpected exported text symbol" >&2
+            exit 1
+          fi
+
+      - name: Cross-check aarch64 codegen
+        run: |
+          rustup target add aarch64-unknown-linux-gnu
+          cargo check --release --locked --target aarch64-unknown-linux-gnu --lib --bins
+
+      - name: Deterministic engine bundle dry run
+        run: |
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          ./scripts/package_release.sh "$VERSION" linux-amd64 "v$VERSION" build/dry-run-assets
+          ./scripts/package_release.sh "$VERSION" linux-amd64 "v$VERSION" build/dry-run-assets-2
+          cmp build/dry-run-assets/tremola-tts-${VERSION}-linux-amd64.tar.gz \
+              build/dry-run-assets-2/tremola-tts-${VERSION}-linux-amd64.tar.gz
+          tar -tzf build/dry-run-assets/tremola-tts-${VERSION}-linux-amd64.tar.gz
+
+      - name: Deterministic voice pack bundle dry run
+        run: |
+          ./scripts/package_voicepack.sh build/ci-pack/full build/vp-out-1
+          ./scripts/package_voicepack.sh build/ci-pack/full build/vp-out-2
+          cmp build/vp-out-1/tremola-voice-full-1.0.0.tar.gz \
+              build/vp-out-2/tremola-voice-full-1.0.0.tar.gz
+          tar -tzf build/vp-out-1/tremola-voice-full-1.0.0.tar.gz

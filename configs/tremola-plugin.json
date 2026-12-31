@@ -1,0 +1,24 @@
+{
+  "schema": "voicego.plugin.config.v1",
+  "engine": "tremola",
+  "default_voice": "diktor",
+  "voices": ["diktor", "petrovich", "faraon", "gremlin", "kingkong", "mysh", "elfy", "titan", "pyero", "kapitan"],
+  "data_path": "~/.local/share/voicego/engines/tremola/data",
+  "pack_install_path": "full",
+  "dict_path": "",
+  "language": "ru",
+  "sample_rate": 22050,
+  "channels": 1,
+  "sample_format": "s16le",
+  "chunk_samples": 1024,
+  "early_stream": true,
+  "params": {
+    "voice": "diktor",
+    "timbre": -1,
+    "speed": -1,
+    "rate": 0.0,
+    "pitch": -1,
+    "volume": 80,
+    "engine": "auto"
+  }
+}
