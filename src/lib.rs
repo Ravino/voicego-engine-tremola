@@ -11,6 +11,7 @@
 
 pub mod builtin;
 pub mod builtin_front;
+pub mod en_front;
 pub mod engine;
 pub mod ffi;
 pub mod front;
@@ -206,6 +207,7 @@ pub struct Pack {
     pub builtin_banks: Vec<u8>,
     pub front: Option<FrontCtx>,
     pub seg8_tables: Option<seg8::Seg8Tables>,
+    pub en_front: Option<en_front::EnFront>,
     pub voices: Vec<VoiceInfo>,
 }
 
@@ -898,6 +900,21 @@ impl Pack {
                 seg8_tables = Some(st);
             }
         }
+        let mut en_front = None;
+        if let Some(en_file) = dict_path(
+            dir,
+            &manifest,
+            &pack,
+            &["en_front"],
+            &["dicts/en_front.bin", "en_front.bin"],
+        ) {
+            let data =
+                fs::read(&en_file).map_err(|e| format!("read {}: {e}", en_file.display()))?;
+            en_front = Some(
+                en_front::EnFront::from_bytes(&data)
+                    .map_err(|e| format!("{}: {e}", en_file.display()))?,
+            );
+        }
         let mut owndict = HashMap::new();
         if let Some(own_file) = dict_path(
             dir,
@@ -1091,6 +1108,7 @@ impl Pack {
             builtin_banks,
             front: front_ctx,
             seg8_tables,
+            en_front,
             voices,
         })
     }
@@ -1963,6 +1981,14 @@ impl Pack {
         out
     }
 
+    fn transliterate_latin_for_pack(&self, text: &str) -> String {
+        if let Some(en) = &self.en_front {
+            en.transliterate(text)
+        } else {
+            transliterate_latin(text)
+        }
+    }
+
     /// Full clean-room frontend pipeline: public-layer preprocessing
     /// (lowercase, Latin transliteration, stress marking, CP1251 character
     /// mapping, numeric-comma rule, terminal comma), seg12/seg4/seg7
@@ -1978,7 +2004,7 @@ impl Pack {
             return None;
         }
         let lower = speech.to_lowercase();
-        let translit = transliterate_latin(&lower);
+        let translit = self.transliterate_latin_for_pack(&lower);
         let stressed = self.prestress_frontend_overlay(&translit, overlay);
         let mapped = normalize_front_chars(&stressed);
         let mut norm = drop_number_before_comma(&mapped);
@@ -2204,8 +2230,15 @@ impl Pack {
         let bp = self.builtin_params(params);
         let speed = self.builtin_speed(params);
         let rule_fn = |w: &str| self.rule_stress(w);
+        let prepared;
+        let speech_in = if self.en_front.is_some() {
+            prepared = self.transliterate_latin_for_pack(&speech.to_lowercase());
+            prepared.as_str()
+        } else {
+            speech
+        };
         let clauses = builtin_front::text_to_phone_clauses(
-            speech,
+            speech_in,
             &self.stress,
             overlay,
             &self.own_stress_exact,
@@ -2425,8 +2458,15 @@ impl Pack {
         let bp = self.builtin_params(params);
         let speed = self.builtin_speed(params);
         let rule_fn = |w: &str| self.rule_stress(w);
+        let prepared;
+        let speech_in = if self.en_front.is_some() {
+            prepared = self.transliterate_latin_for_pack(&speech.to_lowercase());
+            prepared.as_str()
+        } else {
+            speech
+        };
         let clauses = builtin_front::text_to_phone_clauses(
-            speech,
+            speech_in,
             &self.stress,
             overlay,
             &self.own_stress_exact,
@@ -3625,6 +3665,49 @@ mod tests {
         assert_eq!(i("world."), i("во+рлд."));
         assert_eq!(i("test."), i("тэ+ст."));
         assert_eq!(i("Speech."), i("спи+ч."));
+    }
+
+    #[test]
+    fn frontend_english_exception_rules_and_audio_parity() {
+        let p = test_pack!();
+        let Some(en) = p.en_front.as_ref() else {
+            eprintln!("skipping: pack has no English frontend table");
+            return;
+        };
+        // Probe words, unknown words, acronyms, punctuation and mixed text.
+        assert_eq!(en.transliterate("Linux"), "ли+накс");
+        assert_eq!(en.transliterate("music"), "мю+узик");
+        assert_eq!(en.transliterate("u"), "ю+у");
+        assert_eq!(
+            en.transliterate("The quick brown fox"),
+            "за куи+к бра+ун фо+кс"
+        );
+        assert_eq!(en.transliterate("Hello world"), "хэ+лоу во+рлд");
+        assert_eq!(en.transliterate("unknownword"), "анно+унворд");
+        assert_eq!(en.transliterate("blorptastic"), "бло+рптэстик");
+        assert_eq!(en.transliterate("qwerty"), "кво+рти");
+        assert_eq!(en.transliterate("xyzzy"), "зи+зи");
+        assert_eq!(en.transliterate("IBM"), "а+й би э+м");
+        assert_eq!(en.transliterate("x-ray"), "э+кс рэ+й");
+        assert_eq!(en.transliterate("don't"), "до+унт");
+        assert_eq!(en.transliterate("HELLO, WORLD!"), "хэ+лоу, во+рлд!");
+        assert_eq!(en.transliterate("Привет hello мир"), "Привет хэ+лоу мир");
+        assert_eq!(en.transliterate("2nd"), "сэ+кэнд");
+        // English audio matches pre-stressed Cyrillic input on both paths.
+        let opts = SynthOptions::default();
+        let i = |t: &str| p.synthesize_internal(t, &opts).unwrap();
+        assert_eq!(i("unknownword."), i("анно+унворд."));
+        assert_eq!(i("qwerty."), i("кво+рти."));
+        assert_eq!(i("The quick brown fox."), i("за куи+к бра+ун фо+кс."));
+        assert_eq!(i("don't."), i("до+унт."));
+        assert_eq!(i("Linux music."), i("ли+накс мю+узик."));
+        let opts_b = SynthOptions {
+            voice: Some("petrovich".into()),
+            ..Default::default()
+        };
+        let ib = |t: &str| p.synthesize_internal(t, &opts_b).unwrap();
+        assert_eq!(ib("unknownword."), ib("анно+унворд."));
+        assert_eq!(ib("Hello world!"), ib("хэ+лоу во+рлд!"));
     }
 
     #[test]

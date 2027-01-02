@@ -188,24 +188,62 @@ public-layer preprocessing that matches the reference audio layer:
 
 ## Latin and other non-Cyrillic text
 
-- **Built-in frontend**: a token made only of ASCII letters is
-  transliterated to Cyrillic by the shared clean-room word table and a
-  deterministic letter/digraph fallback (`sh`→ш, `ch`→ч, `ph`→ф, `th`→т,
-  `ck`→к, `qu`→кв, double vowels collapsed, word-final `o`→оу, `x`→кс,
-  `y` initial→й else и, `j`→дж; `g` before `e/i/y`→дж, `c` before
-  `e/i/y`→с else к; `a` is `а` word-finally and `э` otherwise). The first
-  vowel of a transliterated word is stressed unless an explicit mark is
-  present.
-- **ALLOPHON frontend**: Latin words pass through the same shared table
-  (`hello`→`хэ+лоу`, `world`→`во+рлд`, `test`→`тэ+ст`, `speech`→`спи+ч`,
-  `linux`→`ли+накс`, `music`→`мю+узик`, plus common words such as `fun`,
-  `sun`, `cat`, `city`, `box`, `dog`, `gem`, `yes`, `system`, `voice`), then
-  the clean-room letter/digraph fallback with first-vowel stress. Single
-  letters use letter names/pronunciations (`a`→`а`, `b`→`би+`, `u`→`ю+у`);
-  `a+b` switches to space-joined letter names. The full external English
-  exception dictionary/ruleset is **not** ported: unknown English words use
-  the fallback and can differ in stress or pronunciation from the reference
-  layer. Mixed Russian/Latin input is accepted and deterministic.
+The engine has two English frontends that share the same transliteration
+pipeline:
+
+- **Pack English frontend (`en_front`)**: when the pack provides
+  `dicts/en_front.bin` (logical dictionary key `en_front`; full pack 1.0.2
+  and newer), ASCII English spans are translated before synthesis on both the
+  ALLOPHON and built-in paths. The binary table carries 26 exception
+  dictionary buckets (A-Z, 9,894 entries), 27 contextual rule buckets (A-Z
+  plus a default bucket), an 85-entry phoneme-to-Cyrillic conversion table, 18
+  default stress pairs and 256-entry word/byte flag tables. Evaluation per
+  span:
+  1. normalise printable ASCII (letters/digits/selected symbols fold to
+     uppercase, unsupported bytes become spaces);
+  2. look up the exception dictionary bucket for the first letter; a match
+     emits its replacement and sets the match score;
+  3. otherwise apply contextual rules from the bucket for the current letter:
+     left/right condition strings (literal characters and the symbol set
+     ` `, `#`, `%`, `&`, `+`, `.`, `:`, `<`, `>`, `?`, `@`, `^`, `b`) are
+     compared against the current input and already emitted replacement
+     context, the best-scoring rule rewrites the input, and replacements
+     marked with a trailing backtick increment the score;
+  4. when no rule changed progress, insert the default stress marker at the
+     first matching stressed-vowel pair if the word is not already stressed;
+  5. convert phoneme letters to Cyrillic through the conversion table, turning
+     stress digits 3-9 into `+` before the corresponding vowel.
+- Spans are maximal runs of ASCII alphanumerics, apostrophe, hyphen, slash,
+  ampersand, plus, space and tab; leading/trailing whitespace and edge
+  separators are preserved, and only spans containing an ASCII letter are
+  translated. Cyrillic text, clause punctuation and pure digits pass through
+  unchanged. Translated spaces are collapsed and trimmed. Examples: `Linux` ->
+  `ли+накс`, `music` -> `мю+узик`, `u` -> `ю+у`, `The quick brown fox` ->
+  `за куи+к бра+ун фо+кс`, `Hello world` -> `хэ+лоу во+рлд`, `unknownword`
+  -> `анно+унворд`, `blorptastic` -> `бло+рптэстик`, `qwerty` -> `кво+рти`,
+  `xyzzy` -> `зи+зи`, `IBM` -> `а+й би э+м`, `x-ray` -> `э+кс рэ+й`,
+  `don't` -> `до+унт`, `2nd` -> `сэ+кэнд`, `Привет hello мир` ->
+  `Привет хэ+лоу мир`.
+- **Built-in frontend**: when the table is present, lowercased input is
+  translated by the same span pipeline before tokenisation/G2P; the ALLOPHON
+  path uses the translation for its pre-stress text. Without the table
+  (synthetic pack and older 1.0.0/1.0.1 packs), both paths retain the shared
+  clean-room word table (`hello`→`хэ+лоу`, `world`→`во+рлд`, `test`→`тэ+ст`,
+  `speech`→`спи+ч`, `linux`→`ли+накс`, `music`→`мю+узик`) and a deterministic
+  letter/digraph fallback (`sh`→ш, `ch`→ч, `ph`→ф, `th`→т, `ck`→к, `qu`→кв,
+  double vowels collapsed, word-final `o`→оу, `x`→кс, `y` initial→й else и,
+  `j`→дж; `g` before `e/i/y`→дж, `c` before `e/i/y`→с else к; `a` is `а`
+  word-finally and `э` otherwise). The first vowel of a transliterated word is
+  stressed unless an explicit mark is present. Single letters use letter
+  names/pronunciations (`a`→`а`, `b`→`би+`, `u`→`ю+у`); `a+b` switches to
+  space-joined letter names.
+- Clean-room evaluation details: rule scans are bounded by the bucket blob
+  (no reads past the table), a bucket start is treated as a left terminator,
+  and the phoneme conversion buffer grows with the input. This makes
+  boundary inputs such as the bucket-leading ordinal rule (`1st` ->
+  `фё+рст`) and single-digit words deterministic without depending on
+  uninitialised memory. Mixed Russian/Latin input is
+  accepted and deterministic.
 - Input is UTF-8 in the Rust/C/CLI APIs. The ALLOPHON frontend converts to
   its internal single-byte encoding; uppercase Cyrillic is lowercased during
   preprocessing. Output is mono S16LE at the pack sample rate (22050 Hz for

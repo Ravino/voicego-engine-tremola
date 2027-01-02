@@ -21,6 +21,7 @@ pack/
   frontend_tables.json     optional  frontend/seg5/seg6/seg8 rule tables
   builtin_banks.bin        optional  waveform-bank sample data
   dicts/                   optional  stress/rule/OWNDICT tables
+    en_front.bin                     binary English frontend table
     ru_stress_base.tsv
     ru_stress_dict.tsv
     ru_stress_extra.tsv
@@ -34,14 +35,15 @@ All files are regular files (no symlinks or hidden entries). When
 `frontend_tables.json` is absent the engine uses its built-in record-based
 ALLOPHON path; when `builtin` tables are absent the engine uses the ALLOPHON
 path for every voice. The full reference pack (`full`) includes both
-`frontend_tables.json` and `builtin_banks.bin` plus all seven dictionaries.
+`frontend_tables.json` and `builtin_banks.bin` plus all seven TSV dictionaries
+and the binary `en_front` English frontend table.
 
 ## Where the pack goes
 
 Catalog data assets are installed under the engine data directory as:
 
 ```text
-<data_path>/full/          # contents of tremola-voice-full-1.0.1.tar.gz
+<data_path>/full/          # contents of tremola-voice-full-1.0.2.tar.gz
 ```
 
 `<data_path>` defaults to `$XDG_DATA_HOME/voicego/engines/tremola/data`
@@ -63,7 +65,7 @@ UTF-8 `key<TAB>value`, `#` comments allowed:
 | `sample_rate` | yes | `22050` |
 | `channels` | yes | `1` |
 | `sample_format` | yes | `s16le` |
-| `version` | yes | pack version string (`1.0.1` for the current full pack) |
+| `version` | yes | pack version string (`1.0.2` for the current full pack) |
 | `voices` | yes | comma-separated list of the 10 voice ids |
 
 ## `pack.json`
@@ -94,7 +96,8 @@ UTF-8 `key<TAB>value`, `#` comments allowed:
     "stress_c3": "dicts/ru_stress_c3.tsv",
     "rules_blocks": "dicts/ru_rules_blocks.tsv",
     "owndict": "dicts/owndict_yo.tsv",
-    "owndict_stress": "dicts/owndict_stress.tsv"
+    "owndict_stress": "dicts/owndict_stress.tsv",
+    "en_front": "dicts/en_front.bin"
   },
   "voices": [
     {
@@ -189,12 +192,50 @@ packs without `upper_alphabet` derive it from `lower_alphabet`. See
 `src/front.rs`, `src/front_tables.rs` and `src/seg8.rs` for the exact field
 names.
 
+## English frontend table (`en_front`)
+
+`dicts/en_front.bin` is an optional binary dictionary (logical key `en_front`
+in `pack.json` and `manifest.json`). The full pack 1.0.2 includes it; the
+synthetic pack and older 1.0.0/1.0.1 packs omit it and use the built-in
+word-table/letter fallback described in [DICTIONARIES.md](DICTIONARIES.md).
+The loader also accepts `en_front.bin` at the pack root.
+
+Little-endian layout (magic `TREMENF1`, format version 1):
+
+- 8-byte magic `TREMENF1`, `u32` format version `1`;
+- `u16` bucket count `26`, then 26 blobs (`u32` byte length + entry bytes)
+  for the exception dictionary buckets A-Z;
+- `u16` bucket count `27`, then 27 blobs for the contextual rule buckets A-Z
+  plus the default bucket;
+- `u16` conversion entry count, then per entry: `u16` key length, key bytes,
+  `u16` UTF-8 replacement byte length, replacement bytes;
+- `u32` byte length + bytes of the default stress-vowel pair table;
+- `u16` word-flag count `256` + 256 little-endian `u16` word flags indexed
+  by byte value 0..255;
+- `u16` byte-flag count `256` + 256 byte flags indexed by byte value 0..255.
+
+Bucket blobs use a compact textual grammar. Each entry is written as
+`<left>[<key>]<right>=<replacement>` followed by a backslash terminator
+(`\`). The text before `[` is the left condition, `<key>` is matched against
+the input, the text before `=` is the right condition, and the replacement
+ends at the backslash; a rule entry may be followed by a backtick `` ` ``
+that increments its score. Exception dictionary buckets
+end at an entry whose key starts with `*`. The loader enumerates every `[`
+candidate inside a blob, validates magic/version/bucket counts, key length
+`<= 64`, replacement length `<= 256`, flag counts and absence of trailing
+bytes, then parses the buckets once at pack load.
+
+The full pack 1.0.2 table is 246,229 bytes and is not inspected by the
+clean-room metadata scanner (only `.json`/`.tsv`/`.txt`/`.md` files are
+scanned); the table is data-only and contains no code.
+
 ## Dictionaries
 
 See [DICTIONARIES.md](DICTIONARIES.md) for the formats of
 `ru_stress_base.tsv`, `ru_stress_dict.tsv`, `ru_stress_extra.tsv`,
 `ru_stress_c3.tsv`, `ru_rules_blocks.tsv`, `owndict_yo.tsv` and
-`owndict_stress.tsv`.
+`owndict_stress.tsv`, plus the behaviour of the binary `en_front` table
+above.
 
 ## Synthetic test pack
 

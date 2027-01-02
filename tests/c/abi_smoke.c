@@ -157,7 +157,7 @@ int main(int argc, char **argv) {
     fails += check(tremola_tts_engine_voice_count(engine) == 10, "voice count 10");
     fails += check(tremola_tts_engine_pack_id(engine) && tremola_tts_engine_pack_id(engine)[0], "pack id");
     fails += check(tremola_tts_engine_pack_name(engine) && tremola_tts_engine_pack_name(engine)[0], "pack name");
-    fails += check(tremola_tts_engine_pack_version(engine) && strcmp(tremola_tts_engine_pack_version(engine), "0.1.1") == 0, "pack version");
+    fails += check(tremola_tts_engine_pack_version(engine) && strcmp(tremola_tts_engine_pack_version(engine), "0.1.2") == 0, "pack version");
 
     char *voices_json = NULL;
     fails += check(tremola_tts_list_voices(pack, &voices_json) == TREMOLA_TTS_OK && voices_json, "list voices");

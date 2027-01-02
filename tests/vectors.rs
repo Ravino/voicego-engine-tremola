@@ -87,6 +87,9 @@ fn real_pack_vectors() {
     let vecs = parse_vectors(&path);
     assert!(vecs.len() >= 20);
     for (name, opts, text, samples, hash) in vecs {
+        if name.starts_with("english_") && p.en_front.is_none() {
+            continue;
+        }
         let got = p
             .synthesize(&text, &opts)
             .map(|s| (s.len(), common::samples_fnv(&s)))

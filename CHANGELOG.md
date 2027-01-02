@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.1.2 — 2027-01-02
+
+Full clean-room English exception dictionary and contextual ruleset, refreshed
+voice pack.
+
+- Pack-loaded English frontend table (`en_front`, `dicts/en_front.bin`,
+  little-endian magic `TREMENF1`): 26 exception dictionary buckets (9,894
+  entries), 27 contextual rule buckets (A-Z plus default), 85-entry
+  phoneme-to-Cyrillic conversion table, 18 default stress pairs and character
+  flag tables. `src/en_front.rs` parses the table once at pack load and
+  evaluates exception lookups, contextual rules with left/right conditions,
+  default stress insertion and phoneme conversion.
+- ASCII English spans are translated to pre-stressed Cyrillic while preserving
+  Cyrillic text, clause punctuation and edge separators; spans cover multi-word
+  phrases, contractions/apostrophes, hyphens, slash/ampersand/plus and mixed
+  Russian-English input. Both the ALLOPHON and built-in paths use the table
+  when present; synthetic and older packs retain the shared word-table and
+  letter/digraph fallback.
+- Clean-room evaluation is bounded by the table blobs (no reads past bucket
+  ends), treats a bucket start as a left terminator (so the leading ordinal
+  rule gives `1st` -> `фё+рст`) and sizes phoneme conversion buffers from the
+  input instead of relying on fixed small caps or stale memory.
+- Voice pack 1.0.2 adds `dicts/en_front.bin` (246,229 bytes) and bumps
+  `meta.tsv` to `1.0.2`; all 15 pack members are deterministic, while
+  `voice.pcm`, voice presets, banks and the seven TSV dictionaries are
+  unchanged. Pack archive is `tremola-voice-full-1.0.2.tar.gz`.
+- Tests and parity: new English frontend unit test and 7 synthetic + 10 real
+  golden vectors; differential check against the clean-room rule prototype on
+  a 1,557-entry probe corpus (1,555 exact, 2 intentional bounded-scan fixes),
+  101/101 public-layer audio probes byte-identical to the prototype, and
+  English/builtin pre-stressed input audio equivalences. C ABI v1, streaming,
+  cancellation and chunked output contracts are unchanged.
+
 ## 0.1.1 — 2026-12-31
 
 Public-layer frontend/audio patch and refreshed voice pack.

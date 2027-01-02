@@ -10,6 +10,11 @@ The engine is built around clause-incremental streaming: PCM is emitted as
 each clause is synthesized instead of buffering the whole utterance. The
 same code path backs the Rust API, the C ABI (`tremola_tts_*`) and the CLI.
 
+English/Latin text is handled by a clean-room exception dictionary and
+contextual ruleset loaded from the voice pack's optional `dicts/en_front.bin`
+table (full pack 1.0.2 and newer). Packs without the table use the built-in
+word-table and letter/digraph fallback.
+
 ## Voice presets
 
 | id | Display name | Default path |
@@ -95,7 +100,8 @@ semantics.
 
 ```text
 src/             engine library and CLI (lib.rs, front.rs, front_tables.rs,
-                 seg8.rs, engine.rs, builtin.rs, builtin_front.rs, ffi.rs, main.rs)
+                 en_front.rs, seg8.rs, engine.rs, builtin.rs, builtin_front.rs,
+                 ffi.rs, main.rs)
 include/         tremola_tts.h (C ABI v1)
 docs/            ABI, voice packs, dictionaries, provenance, quality, packaging
 scripts/         build_ffi.sh, gate.sh, ffi_c_test.sh, packaging, clean scan
@@ -113,8 +119,10 @@ TREMOLA_TEST_PACK=/path/to/pack ./scripts/gate.sh
 
 Without `TREMOLA_TEST_PACK` the gate builds a deterministic synthetic pack
 (`scripts/make_synthetic_pack.py`) and runs all CLI/C ABI/streaming checks on
-it. With a real pack it additionally runs the full frontend unit tests, the
-golden PCM vector tests and the real-pack quality gate. No voice audio,
+it. With a real pack it additionally runs the full frontend unit tests
+(including the English dictionary/ruleset test when the pack provides
+`dicts/en_front.bin`), the golden PCM vector tests and the real-pack quality
+gate. No voice audio,
 golden captures or proprietary data are stored in this repository.
 
 ## License

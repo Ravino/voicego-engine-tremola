@@ -3,7 +3,7 @@
 
 Usage:
   tools/package_voice_pack.py --pack DIR [--outdir DIR] [--id full]
-                              [--version 1.0.1] [--tag voicepacks-v1]
+                              [--version 1.0.2] [--tag voicepacks-v1]
                               [--repo Ravino/voicego-engine-tremola]
 
 Produces, in OUTDIR:
@@ -276,6 +276,7 @@ def validate_pack(pack_id: str, entries: dict[str, bytes], label: str) -> dict:
         "pcm_bytes": len(pcm),
         "pcm_sha256": sha256_bytes(pcm),
         "has_frontend_tables": front is not None,
+        "has_en_front": "en_front" in manifest.get("dictionaries", {}),
         "has_builtin_banks": "builtin_banks.bin" in entries,
     }
 
@@ -321,7 +322,7 @@ def main() -> int:
     ap.add_argument("--pack", required=True, help="voice pack directory")
     ap.add_argument("--outdir", default="release-assets", help="output directory (default: release-assets)")
     ap.add_argument("--id", default="full", help="pack id (default: full)")
-    ap.add_argument("--version", default="1.0.1", help="asset version (default: 1.0.1)")
+    ap.add_argument("--version", default="1.0.2", help="asset version (default: 1.0.2)")
     ap.add_argument("--tag", default="voicepacks-v1", help="release tag (default: voicepacks-v1)")
     ap.add_argument("--repo", default=DEFAULT_REPO, help=f"GitHub repo (default: {DEFAULT_REPO})")
     ap.add_argument("--source-url", default=None, help="override release tag URL")

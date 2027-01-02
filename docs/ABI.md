@@ -11,7 +11,7 @@ beyond libc/libgcc and exports only `tremola_tts_*` symbols.
   header must match when compiled against this library.
 - `tremola_tts_version()` returns the crate version string (static, never
   freed); `tremola_tts_engine_pack_version()` returns the same engine crate
-  version for the loaded handle. Version 0.1.1 keeps ABI v1, all struct
+  version for the loaded handle. Version 0.1.2 keeps ABI v1, all struct
   layouts, error codes, streaming/cancellation semantics and exported symbols
   unchanged; it updates ALLOPHON frontend preprocessing and voice-pack fields
   only.

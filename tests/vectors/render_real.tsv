@@ -31,3 +31,13 @@ front_upper	-	-1	-1	-	-1	auto	-1	АБВ.	11780	38eeb29c94a35b42
 front_digits	-	-1	-1	-	-1	auto	-1	1-й.	16385	2838d830d7710995
 front_latin	-	-1	-1	-	-1	auto	-1	Linux music.	27348	00cbd503bb4eef8e
 front_terminal	-	-1	-1	-	-1	auto	-1	Привет	17986	82be68d60e77a2eb
+english_phrase	-	-1	-1	-	-1	auto	-1	The quick brown fox jumps over the lazy dog.	77348	b7a4c38847e3005f
+english_unknown	-	-1	-1	-	-1	auto	-1	unknownword blorptastic qwerty xyzzy.	60936	79c60c4283e7ca89
+english_acronyms	-	-1	-1	-	-1	auto	-1	IBM CPU NASA MP3.	53179	c566d2e5cac83341
+english_contraction	-	-1	-1	-	-1	auto	-1	Don't stop. What's up? x-ray.	86151	87ed6b372ba1c289
+english_mixed	-	-1	-1	-	-1	auto	-1	Привет hello мир! Linux music.	69426	92827b7285e41856
+english_numeral	-	-1	-1	-	-1	auto	-1	2nd and 10th.	31391	b8f8333195ac6533
+english_builtin	petrovich	-1	-1	-	-1	auto	-1	The quick brown fox jumps over the lazy dog.	89039	8720d2e60b3a0f75
+rate2	diktor	-1	-1	2.0	-1	auto	-1	Привет, мир!	32554	32c6ef02e28a83ca
+rate05	diktor	-1	-1	0.5	-1	auto	-1	Привет, мир!	52914	6ac64fd343772f78
+allophon_force	diktor	-1	-1	-	-1	allophon	-1	Привет, мир!	41693	d7464e7f7c1150e6
